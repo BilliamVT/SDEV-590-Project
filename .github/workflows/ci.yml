@@ -166,6 +166,8 @@ jobs:
           # The Postgres service, by name (see above); the rest of the local profile applies
           SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/housework
           E2E_BACKEND_COMMAND: java -jar target/housework-api-0.0.1-SNAPSHOT.jar
+          # The same database, for tests that set up states the app can't create (e2e/tests/database.ts)
+          E2E_DATABASE_URL: postgres://housework:housework@postgres:5432/housework
 
       # Open with "npx playwright show-report" (or show-trace for one test's trace.zip)
       - name: Upload Playwright report and traces

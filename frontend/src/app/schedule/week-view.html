@@ -36,6 +36,15 @@
     @if (notice()) {
       <p class="notice" role="status">{{ notice() }}</p>
     }
+    @if (overdueDays().length > 0) {
+      <!-- Catch up in one tap (BILLIAMVT-62): every overdue day shown moves to today -->
+      <p class="overdue-bar">
+        <span class="overdue-count">{{ overdueDays().length }} overdue</span>
+        <button type="button" class="primary" (click)="rollForward()" [disabled]="rolling()">
+          {{ rolling() ? 'Moving…' : 'Move to today' }}
+        </button>
+      </p>
+    }
 
     @if (error()) {
       <p class="form-error" role="alert">{{ error() }}</p>

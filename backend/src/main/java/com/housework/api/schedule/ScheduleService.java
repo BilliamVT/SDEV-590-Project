@@ -5,7 +5,13 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.housework.api.household.Household;
 import com.housework.api.household.HouseholdService;
+import com.housework.api.schedule.ScheduleDtos.MovedDay;
 import com.housework.api.schedule.ScheduleDtos.OccurrenceResponse;
+import com.housework.api.schedule.ScheduleDtos.RollForwardResponse;
 import com.housework.api.schedule.ScheduleDtos.ScheduleResponse;
 import com.housework.api.task.Task;
 import com.housework.api.task.TaskRepository;
@@ -178,6 +186,108 @@ public class ScheduleService {
 		return occurrences.findScheduled(household.getId(), occurrenceId)
 			.map(row -> OccurrenceResponse.from(row, today(household)))
 			.orElseThrow(OccurrenceNotFoundException::new);
+	}
+
+	/**
+	 * Moves the given overdue days to today (BILLIAMVT-62), as the week view's "Move to today".
+	 * A task gets at most one pending day today: if it already has one, its overdue days are
+	 * skipped; otherwise its latest overdue day moves and any older ones are skipped. All the days
+	 * are locked first (in id order, so two requests can't deadlock), and if any is no longer a
+	 * pending overdue day of a task that still exists, nothing changes (409; decision record 0007).
+	 */
+	@Transactional
+	public RollForwardResponse rollForward(long userId, List<Long> ids) {
+		Household household = households.householdOf(userId);
+		LocalDate today = today(household);
+		List<Occurrence> days = lockAll(household, ids);
+		for (Occurrence day : days) {
+			if (day.getStatus() != OccurrenceStatus.PENDING || !day.getScheduledDate().isBefore(today)
+					|| taskDeleted(day)) {
+				throw new OccurrenceNotMovableException("Some of these days have changed.");
+			}
+		}
+		Instant now = Instant.now(clock);
+		List<Long> moved = new ArrayList<>();
+		List<Long> skipped = new ArrayList<>();
+		Map<Long, List<Occurrence>> byTask = days.stream()
+			.collect(Collectors.groupingBy(Occurrence::getTaskId, LinkedHashMap::new, Collectors.toList()));
+		for (List<Occurrence> taskDays : byTask.values()) {
+			taskDays.sort(Comparator.comparing(Occurrence::getScheduledDate).reversed());
+			Long taskId = taskDays.getFirst().getTaskId();
+			boolean hasToday = occurrences.existsByTaskIdAndScheduledDateAndStatus(taskId, today,
+					OccurrenceStatus.PENDING);
+			for (int i = 0; i < taskDays.size(); i++) {
+				Occurrence day = taskDays.get(i);
+				if (i == 0 && !hasToday) {
+					day.moveTo(today);
+					moved.add(day.getId());
+				}
+				else {
+					day.changeStatus(OccurrenceStatus.SKIPPED, userId, now);
+					skipped.add(day.getId());
+				}
+			}
+		}
+		occurrences.flush();
+		log.info("User {} rolled overdue days forward to {}: moved {}, skipped {}", userId, today, moved, skipped);
+		return new RollForwardResponse(rows(household, today, moved), rows(household, today, skipped));
+	}
+
+	/**
+	 * Undo for a roll forward: moved days go back to their dates, skipped days are pending again.
+	 * Only a moved day still pending on today, back to an earlier date, and only a day still
+	 * skipped; otherwise nothing changes (409). This is the one way a day can be moved into the
+	 * past, so it's limited to putting a roll forward back.
+	 */
+	@Transactional
+	public RollForwardResponse undoRollForward(long userId, List<MovedDay> moved, List<Long> skipped) {
+		Household household = households.householdOf(userId);
+		LocalDate today = today(household);
+		List<Long> ids = new ArrayList<>(moved.stream().map(MovedDay::id).toList());
+		ids.addAll(skipped);
+		Map<Long, Occurrence> days = lockAll(household, ids).stream()
+			.collect(Collectors.toMap(Occurrence::getId, day -> day));
+		for (MovedDay back : moved) {
+			Occurrence day = days.get(back.id());
+			if (day.getStatus() != OccurrenceStatus.PENDING || !day.getScheduledDate().equals(today)
+					|| !back.date().isBefore(today) || back.date().isBefore(today.minusYears(MAX_YEARS_AHEAD))) {
+				throw new OccurrenceNotMovableException("Some of these days have changed.");
+			}
+		}
+		for (Long id : skipped) {
+			if (days.get(id).getStatus() != OccurrenceStatus.SKIPPED) {
+				throw new OccurrenceNotMovableException("Some of these days have changed.");
+			}
+		}
+		Instant now = Instant.now(clock);
+		moved.forEach(back -> days.get(back.id()).moveTo(back.date()));
+		skipped.forEach(id -> days.get(id).changeStatus(OccurrenceStatus.PENDING, userId, now));
+		occurrences.flush();
+		log.info("User {} undid rolling forward: moved back {}, unskipped {}", userId,
+				moved.stream().map(MovedDay::id).toList(), skipped);
+		return new RollForwardResponse(rows(household, today, moved.stream().map(MovedDay::id).toList()),
+				rows(household, today, skipped));
+	}
+
+	/** Locks the days in id order; 404 if any isn't one of the household's. */
+	private List<Occurrence> lockAll(Household household, List<Long> ids) {
+		List<Occurrence> locked = new ArrayList<>();
+		for (Long id : ids.stream().distinct().sorted().toList()) {
+			locked.add(occurrences.lockInHousehold(id, household.getId()).orElseThrow(OccurrenceNotFoundException::new));
+		}
+		return locked;
+	}
+
+	private boolean taskDeleted(Occurrence day) {
+		return tasks.findById(day.getTaskId()).map(Task::isDeleted).orElse(true);
+	}
+
+	private List<OccurrenceResponse> rows(Household household, LocalDate today, List<Long> ids) {
+		return ids.stream()
+			.map(id -> occurrences.findScheduled(household.getId(), id)
+				.map(row -> OccurrenceResponse.from(row, today))
+				.orElseThrow(OccurrenceNotFoundException::new))
+			.toList();
 	}
 
 	/**

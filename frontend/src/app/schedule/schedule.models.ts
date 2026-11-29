@@ -1,5 +1,11 @@
 import { TaskColor } from '../task/task-colors';
 
+/** What moving overdue days to today did (BILLIAMVT-62) */
+export interface RollForwardResult {
+  moved: ScheduledOccurrence[];
+  skipped: ScheduledOccurrence[];
+}
+
 /** Shapes of the backend's /api/schedule response (backend ScheduleDtos). Dates are yyyy-mm-dd. */
 export type OccurrenceStatus = 'PENDING' | 'DONE' | 'SKIPPED';
 

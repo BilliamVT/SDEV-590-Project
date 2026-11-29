@@ -14,7 +14,7 @@ import { Toast, ToastAction } from '../shared/toast';
 import { ConfirmSheet } from '../shared/confirm-sheet';
 import { focusLater } from '../shared/focus';
 import { addDays, dayLabel, startOfWeek, toIsoDate, weekLabel } from './dates';
-import { OccurrenceStatus, Schedule, ScheduledOccurrence } from './schedule.models';
+import { OccurrenceStatus, RollForwardResult, Schedule, ScheduledOccurrence } from './schedule.models';
 import { ScheduleService } from './schedule.service';
 import { changedMessage, isStale, removedMessage, wasAlready } from './stale';
 import { TaskColorDot } from '../task/task-color-dot';
@@ -143,6 +143,15 @@ export class WeekView {
       return { date, label: dayLabel(date), isToday: date === schedule?.today, occurrences, hidden: all.length - occurrences.length };
     });
   });
+
+  /**
+   * The overdue days the week shows, after the Everyone / Mine filter (BILLIAMVT-62): pending days
+   * before today of tasks that still exist. "Move to today" moves exactly these.
+   */
+  protected readonly overdueDays = computed(() =>
+    this.days().flatMap((day) => day.occurrences.filter((o) => o.overdue && o.status === 'PENDING' && !o.taskDeleted)),
+  );
+  protected readonly rolling = signal(false);
 
   /**
    * Everyone / Mine (BILLIAMVT-66), remembered on this phone. Shown only when the household has
@@ -572,6 +581,65 @@ export class WeekView {
     };
   }
 
+  /**
+   * Move to today (BILLIAMVT-62): every overdue day shown moves to today in one request, except
+   * where a task already has today, when it's skipped instead. The week reloads, and the toast
+   * says what happened and offers Undo. If any day changed meanwhile, nothing moves and the week
+   * reloads with a notice (decision record 0007).
+   */
+  protected rollForward(): void {
+    const before = this.overdueDays();
+    if (before.length === 0) {
+      return;
+    }
+    this.notice.set(null);
+    this.rolling.set(true);
+    this.schedules.rollForward(before.map((o) => o.id)).subscribe({
+      next: (result) => {
+        this.rolling.set(false);
+        this.load(() => focusLater(this.host, '#week-title'));
+        this.toast.show(rolledMessage(result), this.undoRollForward(before, result));
+      },
+      error: (err: unknown) => {
+        this.rolling.set(false);
+        if (isStale(err)) {
+          this.refreshAfterStale('Some overdue days had already changed, so nothing was moved. Your week is up to date.');
+        } else {
+          this.notice.set(errorMessage(err));
+        }
+      },
+    });
+  }
+
+  /** Undo for Move to today: moved days go back to their dates, skipped ones are pending again. */
+  private undoRollForward(before: ScheduledOccurrence[], result: RollForwardResult): ToastAction {
+    const dates = new Map(before.map((o) => [o.id, o.date]));
+    return {
+      label: 'Undo',
+      run: () => {
+        this.notice.set(null);
+        this.schedules
+          .undoRollForward(
+            result.moved.map((o) => ({ id: o.id, date: dates.get(o.id)! })),
+            result.skipped.map((o) => o.id),
+          )
+          .subscribe({
+            next: () => {
+              this.load(() => focusLater(this.host, '#week-title'));
+              this.toast.show('Overdue days put back.');
+            },
+            error: (err: unknown) => {
+              if (isStale(err)) {
+                this.refreshAfterStale("Some of those days had changed since, so they weren't put back. Your week is up to date.");
+              } else {
+                this.notice.set(errorMessage(err));
+              }
+            },
+          });
+      },
+    };
+  }
+
   /** The assign sheet was cancelled: focus goes back to the row's ⋯ button. */
   protected cancelAssign(): void {
     const id = this.choosingAssign();
@@ -831,4 +899,17 @@ function readFilter(): WeekFilter {
   } catch {
     return 'everyone';
   }
+}
+
+/** "2 moved to today, 1 skipped (already on today)." (BILLIAMVT-62) */
+function rolledMessage(result: RollForwardResult): string {
+  const parts: string[] = [];
+  if (result.moved.length > 0) {
+    parts.push(`${result.moved.length} moved to today`);
+  }
+  if (result.skipped.length > 0) {
+    parts.push(`${result.skipped.length} skipped (already on today)`);
+  }
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1) + '.';
 }
