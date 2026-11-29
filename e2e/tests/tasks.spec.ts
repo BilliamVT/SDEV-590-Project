@@ -80,17 +80,22 @@ test('saving a new task confirms it in a toast that offers to add another (BILLI
 test('a task can repeat every few months or every year (BILLIAMVT-60)', async ({ page }) => {
   await signUpWithHousehold(page, 'Pat');
 
-  // Every 6 months, starting today (the start date's default)
+  // Every 6 months from the 1st of next month. Not from today: after the 28th it repeats on the
+  // last day of the month, so "today" only works on some dates (it failed on Nov 29)
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const iso = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`;
+  const firstText = first.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
   await page.getByRole('link', { name: 'Add a task' }).click();
   const taskName = page.getByLabel('Task', { exact: true });
   await formReady(taskName);
   await taskName.fill('Furnace filter');
   await page.getByLabel('Repeats').selectOption({ label: 'Every few months' });
   await page.getByLabel('Every how many months?').fill('6');
-  await expect(page.locator('.preview')).toContainText('then every 6 months');
+  await page.getByLabel('Starting').fill(iso);
+  await expect(page.locator('.preview')).toHaveText(`First time: ${firstText}, then every 6 months.`);
   await page.getByRole('button', { name: 'Save task' }).click();
-  await expect(page.locator('.toast')).toContainText(/Saved: Furnace filter, every 6 months on the (\d{1,2}(st|nd|rd|th)|last day)\./);
-  await expect(today(page).getByText('Furnace filter')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('Saved: Furnace filter, every 6 months on the 1st.');
 
   await addTask(page, 'Gutters', 'Every year');
   await expect(page.locator('.toast')).toContainText(/Saved: Gutters, every year on (\w{3} \d{1,2}|the last day of February)\./);
