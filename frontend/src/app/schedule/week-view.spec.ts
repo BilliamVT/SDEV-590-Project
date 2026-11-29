@@ -9,7 +9,7 @@ import { FeatureFlagsService } from '../feature/feature-flags.service';
 import { HouseholdService } from '../household/household.service';
 import { Announcer } from '../shared/announcer';
 import { Toast } from '../shared/toast';
-import { OccurrenceStatus, Schedule, ScheduledOccurrence } from './schedule.models';
+import { OccurrenceStatus, RollForwardResult, Schedule, ScheduledOccurrence } from './schedule.models';
 import { ScheduleService } from './schedule.service';
 import { WeekView } from './week-view';
 
@@ -75,6 +75,8 @@ describe('WeekView', () => {
     move: (id: number, date: string) => Observable<ScheduledOccurrence> = () => NEVER,
     assign: (id: number, assigneeId: number | null) => Observable<ScheduledOccurrence> = () => NEVER,
     followTask: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
+    rollForward: (ids: number[]) => Observable<RollForwardResult> = () => NEVER,
+    undoRollForward: (moved: { id: number; date: string }[], skipped: number[]) => Observable<RollForwardResult> = () => NEVER,
   ) {
     const schedules = {
       between: vi.fn(between),
@@ -83,6 +85,8 @@ describe('WeekView', () => {
       move: vi.fn(move),
       assign: vi.fn(assign),
       followTask: vi.fn(followTask),
+      rollForward: vi.fn(rollForward),
+      undoRollForward: vi.fn(undoRollForward),
     };
     const backlog = { delete: vi.fn(deleteItem) };
     await TestBed.configureTestingModule({
@@ -721,6 +725,80 @@ describe('WeekView', () => {
     expect(rows[0].querySelector('.task-color-dot')?.getAttribute('data-color')).toBe('ORANGE');
     expect(rows[0].querySelector('.name')?.textContent?.trim()).toBe('Orange: Vacuum');
     expect(rows[1].querySelector('.task-color-dot')).toBeNull();
+  });
+
+  describe('Move to today (BILLIAMVT-62)', () => {
+    // Wednesday Nov 11 is today: Monday's and Tuesday's are overdue; a done one and a deleted task's aren't counted
+    const vacuum = occurrence(1, 'Vacuum', '2026-11-09', { overdue: true });
+    const dishes = occurrence(2, 'Dishes', '2026-11-10', { overdue: true });
+    const done = occurrence(3, 'Mop', '2026-11-09', { status: 'DONE', completedById: ME, completedByName: 'Pat' });
+    const gone = occurrence(4, 'Old', '2026-11-10', { taskDeleted: true });
+    const week = (from: string, to: string) => of(schedule(from, to, [vacuum, dishes, done, gone]));
+    const bar = (element: HTMLElement) => element.querySelector('.overdue-bar');
+
+    it('offers it only when the shown week has overdue days, with how many', async () => {
+      const { element } = await render(week);
+      expect(bar(element)?.querySelector('.overdue-count')?.textContent).toBe('2 overdue');
+
+      TestBed.resetTestingModule();
+      const { element: none } = await render();
+      expect(bar(none)).toBeNull();
+    });
+
+    it('moves them in one request, reloads the week, says what happened, and offers Undo', async () => {
+      const { schedules, element, click, fixture } = await render(
+        week,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => of({ moved: [{ ...vacuum, date: '2026-11-11', overdue: false }], skipped: [{ ...dishes, status: 'SKIPPED' as const }] }),
+        () => of({ moved: [vacuum], skipped: [dishes] }),
+      );
+      const loads = schedules.between.mock.calls.length;
+
+      await click('Move to today');
+
+      expect(schedules.rollForward).toHaveBeenCalledWith([1, 2]);
+      expect(schedules.between.mock.calls.length).toBe(loads + 1);
+      const toast = TestBed.inject(Toast);
+      expect(toast.message()).toBe('1 moved to today, 1 skipped (already on today).');
+      expect(toast.action()?.label).toBe('Undo');
+
+      toast.act();
+      await fixture.whenStable();
+      expect(schedules.undoRollForward).toHaveBeenCalledWith([{ id: 1, date: '2026-11-09' }], [2]);
+      expect(toast.message()).toBe('Overdue days put back.');
+      expect(schedules.between.mock.calls.length).toBe(loads + 2);
+      expect(bar(element)).not.toBeNull();
+    });
+
+    it('under Mine, moves only my overdue days', async () => {
+      localStorage.setItem('housework.weekFilter', 'mine');
+      const sams = occurrence(5, 'Bins', '2026-11-10', { overdue: true, assigneeId: 2, assigneeName: 'Sam Ray' });
+      const { schedules, element, click } = await render((from, to) => of(schedule(from, to, [vacuum, sams])));
+      expect(bar(element)?.textContent).toContain('1 overdue');
+      await click('Move to today');
+      expect(schedules.rollForward).toHaveBeenCalledWith([1]);
+      localStorage.removeItem('housework.weekFilter');
+    });
+
+    it('reloads with a notice when a day changed meanwhile, and moves nothing', async () => {
+      const { element, click } = await render(
+        week,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => throwError(() => new HttpErrorResponse({ status: 409 })),
+      );
+      await click('Move to today');
+      expect(element.querySelector('.notice')?.textContent).toContain('Some overdue days had already changed');
+    });
   });
 
   describe('Everyone / Mine (BILLIAMVT-66)', () => {

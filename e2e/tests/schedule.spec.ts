@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { addBacklogItem, addTask, backlog, backlogItem, confirmSheet, day, openMenu, signUpWithHousehold, today, weekLoaded } from './helpers';
+import { householdTodayIsSunday, makeOverdue } from './database';
+import { addBacklogItem, addTask, backlog, backlogItem, confirmSheet, createHousehold, day, formReady, openMenu, register, signUpWithHousehold, today, weekLoaded } from './helpers';
 
 test('the week moves with ‹ and ›, and Back to this week shows only on another week (BILLIAMVT-58)', async ({ page }) => {
   await signUpWithHousehold(page, 'Pat');
@@ -252,4 +253,51 @@ test('a one-time task can be added straight to a day, without the backlog (BILLI
   // It behaves like any day: it can be marked done
   await today(page).getByRole('button', { name: 'Mark Vacuum done' }).click();
   await expect(today(page).getByText('Done by Pat')).toBeVisible();
+});
+
+test('overdue days move to today in one tap, without doubling up a task, and Undo puts them back (BILLIAMVT-62)', async ({ page }) => {
+  const household = `Overdue check ${Date.now()}`;
+  await register(page, 'Pat');
+  await createHousehold(page, household);
+  // Dishes every day (it has today); Mop every 3 days from tomorrow (it doesn't)
+  await addTask(page, 'Dishes', 'Every day');
+  await page.getByRole('link', { name: 'Add a task' }).click();
+  await formReady(page.getByLabel('Task', { exact: true }));
+  await page.getByLabel('Task', { exact: true }).fill('Mop');
+  await page.getByLabel('Repeats').selectOption({ label: 'Every few days' });
+  await page.getByLabel(/Every how many days/).fill('3');
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  await page.getByLabel('Starting').fill(tomorrow.toLocaleDateString('en-CA'));
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await expect(page.locator('.toast')).toContainText('Saved: Mop');
+
+  // Both missed yesterday: the app can't make a past day, so the test database is changed directly
+  await makeOverdue(household, 'Dishes', 1, 1);
+  await makeOverdue(household, 'Mop', 1, 1);
+  await page.reload();
+  await weekLoaded(page);
+  // On a Sunday, yesterday is in last week
+  const lastWeek = await householdTodayIsSunday(household);
+  if (lastWeek) {
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await weekLoaded(page);
+  }
+  const bar = page.locator('.overdue-bar');
+  await expect(bar).toContainText('2 overdue');
+
+  await bar.getByRole('button', { name: 'Move to today' }).click();
+  await expect(page.locator('.toast')).toContainText('1 moved to today, 1 skipped (already on today).');
+  await expect(bar).toHaveCount(0);
+  if (lastWeek) {
+    await page.getByRole('button', { name: 'Back to this week' }).click();
+    await weekLoaded(page);
+  }
+  await expect(today(page).getByText('Mop')).toBeVisible();
+  await expect(today(page).getByText('Dishes')).toHaveCount(1);
+
+  // Undo puts both back: overdue again
+  await page.locator('.toast').getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.locator('.toast')).toContainText('Overdue days put back.');
+  await expect(today(page).getByText('Mop')).toHaveCount(0);
 });

@@ -51,6 +51,24 @@
   font-weight: 600;
 }
 
+// "3 overdue · Move to today" (BILLIAMVT-62): one row, the count in the Overdue label's red
+.overdue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-error-surface);
+}
+
+.overdue-count {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
 // Everyone / Mine (BILLIAMVT-66): two joined, equal buttons across the full width, the selected one filled (.primary), like an iPhone segmented control
 .week-filter {
   display: grid;

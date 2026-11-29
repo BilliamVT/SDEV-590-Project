@@ -123,4 +123,7 @@ public interface OccurrenceRepository extends JpaRepository<Occurrence, Long> {
 			for update of o""", nativeQuery = true)
 	Optional<Occurrence> lockInHousehold(@Param("id") long id, @Param("householdId") long householdId);
 
+	/** Whether the task already has a pending day on this date (BILLIAMVT-62: no doubling up). */
+	boolean existsByTaskIdAndScheduledDateAndStatus(Long taskId, LocalDate scheduledDate, OccurrenceStatus status);
+
 }

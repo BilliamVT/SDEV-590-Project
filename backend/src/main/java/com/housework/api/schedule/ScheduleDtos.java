@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import com.housework.api.task.TaskColor;
@@ -54,6 +56,25 @@ public final class ScheduleDtos {
 
 	/** PUT /api/occurrences/{id}/date: the day to move it to (BILLIAMVT-27). */
 	public record MoveRequest(@NotNull LocalDate date) {
+	}
+
+	/**
+	 * POST /api/occurrences/roll-forward: the overdue days the week view shows, to move to today
+	 * (BILLIAMVT-62).
+	 */
+	public record RollForwardRequest(@NotEmpty List<Long> ids) {
+	}
+
+	/** What rolling forward did: days moved to today, and days skipped so a task isn't doubled up. */
+	public record RollForwardResponse(List<OccurrenceResponse> moved, List<OccurrenceResponse> skipped) {
+	}
+
+	/** One moved day and the date it came from, for Undo. */
+	public record MovedDay(@NotNull Long id, @NotNull LocalDate date) {
+	}
+
+	/** POST /api/occurrences/roll-forward/undo: puts a roll forward back as it was. */
+	public record UndoRollForwardRequest(@NotNull @Valid List<MovedDay> moved, @NotNull List<Long> skipped) {
 	}
 
 	/** PUT /api/occurrences/{id}/assignee: a household member, or null for Anyone (BILLIAMVT-64). */

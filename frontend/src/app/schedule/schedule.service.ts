@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
-import { OccurrenceStatus, Schedule, ScheduledOccurrence } from './schedule.models';
+import { OccurrenceStatus, RollForwardResult, Schedule, ScheduledOccurrence } from './schedule.models';
 
 /** The household's schedule; the backend generates occurrences as needed (BILLIAMVT-38). */
 @Injectable({ providedIn: 'root' })
@@ -21,6 +21,16 @@ export class ScheduleService {
   }
 
   /** Moves one day of a task to another day, yyyy-mm-dd; returns it (BILLIAMVT-27, 56). */
+  /** Moves these overdue days to today, skipping any that would double up a task (BILLIAMVT-62). */
+  rollForward(ids: number[]): Observable<RollForwardResult> {
+    return this.http.post<RollForwardResult>(`${environment.apiUrl}/api/occurrences/roll-forward`, { ids });
+  }
+
+  /** Undo for rollForward: moved days go back to their dates, skipped ones are pending again. */
+  undoRollForward(moved: { id: number; date: string }[], skipped: number[]): Observable<RollForwardResult> {
+    return this.http.post<RollForwardResult>(`${environment.apiUrl}/api/occurrences/roll-forward/undo`, { moved, skipped });
+  }
+
   move(id: number, date: string): Observable<ScheduledOccurrence> {
     return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/date`, { date });
   }
