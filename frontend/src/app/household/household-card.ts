@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { errorMessage } from '../auth/error-message';
+import { Toast } from '../shared/toast';
 import { Household } from './household.models';
 import { HouseholdSetup } from './household-setup';
 import { HouseholdService, formatInviteCode } from './household.service';
@@ -33,6 +34,12 @@ export class HouseholdCard {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly copied = signal(false);
+  /** Copying wasn't possible here, so the code was selected to copy by hand (BILLIAMVT-70) */
+  protected readonly copyFailed = signal(false);
+  /** The phone's share sheet (Web Share API), where the browser has one */
+  protected readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  private readonly toast = inject(Toast);
+  private copiedTimer?: ReturnType<typeof setTimeout>;
   /** Joining takes two steps: enter the code, then confirm leaving the current household. */
   protected readonly confirming = signal(false);
   protected readonly joinForm = inject(FormBuilder).nonNullable.group({ code: ['', Validators.required] });
@@ -89,9 +96,55 @@ export class HouseholdCard {
     this.run(this.households.regenerateInviteCode());
   }
 
+  /**
+   * Copies the code (BILLIAMVT-70): a toast says so, and the button reads Copied for a few seconds.
+   * Browsers only offer the clipboard on secure (https) pages, and can refuse it; then the code is
+   * selected so it can be copied by hand, and the app says so instead of failing silently.
+   */
   protected copy(code: string): void {
-    // Not available on insecure (http) pages other than localhost
-    navigator.clipboard?.writeText(formatInviteCode(code)).then(() => this.copied.set(true));
+    this.copyFailed.set(false);
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+    if (!clipboard?.writeText) {
+      this.copyByHand();
+      return;
+    }
+    clipboard.writeText(formatInviteCode(code)).then(
+      () => {
+        this.copied.set(true);
+        this.toast.show('Invite code copied.');
+        clearTimeout(this.copiedTimer);
+        this.copiedTimer = setTimeout(() => this.copied.set(false), 3000);
+      },
+      () => this.copyByHand(),
+    );
+  }
+
+  /**
+   * Opens the share sheet with a short message, the code and a link to the app (BILLIAMVT-70).
+   * Closing the sheet isn't an error; if sharing fails, it falls back to copying.
+   */
+  protected share(code: string): void {
+    const formatted = formatInviteCode(code);
+    navigator
+      .share({
+        title: 'Join our household',
+        text: `Join our household on Housework Scheduler with the invite code ${formatted}`,
+        url: document.baseURI,
+      })
+      .catch((err: unknown) => {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) {
+          this.copy(code);
+        }
+      });
+  }
+
+  private copyByHand(): void {
+    this.copied.set(false);
+    this.copyFailed.set(true);
+    const code = document.getElementById('invite-code-text');
+    if (code) {
+      window.getSelection()?.selectAllChildren(code);
+    }
   }
 
   private run(request: ReturnType<HouseholdService['join']>, done?: () => void): void {

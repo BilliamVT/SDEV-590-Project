@@ -20,10 +20,17 @@
     <h4>Invite someone</h4>
     <p class="hint">Share this code so they can join your household. A new code stops the old one working.</p>
     <p class="actions invite">
-      <code>{{ format(current.inviteCode) }}</code>
+      <code id="invite-code-text">{{ format(current.inviteCode) }}</code>
+      <!-- Share opens the phone's share sheet, e.g. to text it (BILLIAMVT-70); only where the browser has one -->
+      @if (canShare) {
+        <button type="button" class="primary" (click)="share(current.inviteCode)">Share</button>
+      }
       <button type="button" (click)="copy(current.inviteCode)">{{ copied() ? 'Copied' : 'Copy' }}</button>
       <button type="button" (click)="regenerate()" [disabled]="busy()">New code</button>
     </p>
+    @if (copyFailed()) {
+      <p class="notice" role="status">Couldn't copy it here. The code is selected, so copy it by hand.</p>
+    }
 
     <h4>Join another household</h4>
     @if (confirming()) {

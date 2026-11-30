@@ -7,6 +7,8 @@
 code {
   font-size: var(--text-xl);
   letter-spacing: 0.1em;
+  // So it can be selected and copied by hand when the clipboard isn't available (BILLIAMVT-70)
+  user-select: all;
 }
 
 // A field with its button beside it, wrapping on narrow screens
