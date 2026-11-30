@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { householdTodayIsSunday, makeOverdue } from './database';
-import { addBacklogItem, addTask, backlog, backlogItem, confirmSheet, createHousehold, day, formReady, openMenu, register, signUpWithHousehold, today, weekLoaded } from './helpers';
+import { addBacklogItem, addTask, backlog, backlogItem, confirmSheet, createHousehold, day, formReady, openMenu, openSettings, register, signUpWithHousehold, today, weekLoaded } from './helpers';
 
 test('the week moves with ‹ and ›, and Back to this week shows only on another week (BILLIAMVT-58)', async ({ page }) => {
   await signUpWithHousehold(page, 'Pat');
@@ -300,4 +300,12 @@ test('overdue days move to today in one tap, without doubling up a task, and Und
   await page.locator('.toast').getByRole('button', { name: /^Undo/ }).click();
   await expect(page.locator('.toast')).toContainText('Overdue days put back.');
   await expect(today(page).getByText('Mop')).toHaveCount(0);
+});
+
+test('Settings has a way back to the week (BILLIAMVT-69)', async ({ page }) => {
+  await signUpWithHousehold(page, 'Pat');
+  await openSettings(page);
+  await page.getByRole('link', { name: 'Back to the week' }).click();
+  await expect(page.getByRole('button', { name: 'Previous week' })).toBeVisible();
+  await expect(page).toHaveTitle(/Your week/);
 });

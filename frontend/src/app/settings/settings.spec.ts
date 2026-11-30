@@ -60,6 +60,13 @@ describe('Settings', () => {
     return { auth, households, router, element, click, typePassword, typeName };
   }
 
+  it('has a way back to the week at the top (BILLIAMVT-69)', async () => {
+    const { element } = await render(household(1));
+    const link = element.querySelector<HTMLAnchorElement>('h2 + .actions a')!;
+    expect(link.textContent?.trim()).toBe('Back to the week');
+    expect(link.getAttribute('href')).toBe('/');
+  });
+
   describe('household', () => {
     it('shows the household name', async () => {
       const { element } = await render(household(2));
