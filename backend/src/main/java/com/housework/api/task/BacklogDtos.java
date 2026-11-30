@@ -30,7 +30,9 @@ public final class BacklogDtos {
 	}
 
 	/** The day to schedule an item on, or the day it was done. */
-	public record DayRequest(@NotNull LocalDate date) {
+	public record DayRequest(@NotNull LocalDate date,
+			/** For done: the household member who did it, if not the caller (BILLIAMVT-75) */
+			Long doneById) {
 	}
 
 	/** PUT /api/backlog/{id}/assignee: a household member, or null for Anyone (BILLIAMVT-64). */

@@ -16,8 +16,10 @@ export class ScheduleService {
   }
 
   /** Done, skipped, or PENDING to undo; returns the updated occurrence (BILLIAMVT-25). */
-  changeStatus(id: number, status: OccurrenceStatus): Observable<ScheduledOccurrence> {
-    return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/status`, { status });
+  changeStatus(id: number, status: OccurrenceStatus, doneById?: number): Observable<ScheduledOccurrence> {
+    // doneById: done by another household member (BILLIAMVT-75); left out for the caller
+    const body = doneById !== undefined ? { status, doneById } : { status };
+    return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/status`, body);
   }
 
   /** Moves one day of a task to another day, yyyy-mm-dd; returns it (BILLIAMVT-27, 56). */

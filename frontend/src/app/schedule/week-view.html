@@ -164,6 +164,16 @@
                             >
                               Assign
                             </button>
+                            @if (showMineFilter()) {
+                              <button
+                                type="button"
+                                [attr.aria-label]="'Done by: ' + occurrence.taskName"
+                                [disabled]="saving().has(occurrence.id)"
+                                (click)="startDoneBy(occurrence)"
+                              >
+                                Done by…
+                              </button>
+                            }
                           }
                           <button
                             type="button"
@@ -200,6 +210,16 @@
                             >
                               Assign
                             </button>
+                            @if (showMineFilter()) {
+                              <button
+                                type="button"
+                                [attr.aria-label]="'Done by: ' + occurrence.taskName"
+                                [disabled]="saving().has(occurrence.id)"
+                                (click)="startDoneBy(occurrence)"
+                              >
+                                Done by…
+                              </button>
+                            }
                             <button
                               type="button"
                               [attr.aria-label]="'Skip ' + occurrence.taskName"
@@ -293,6 +313,31 @@
           @for (member of members() ?? []; track member.id) {
             <label class="choice">
               <input type="radio" name="assignee" [checked]="assignChoice() === member.id" (change)="assignChoice.set(member.id)" />
+              {{ member.displayName }}
+            </label>
+          }
+        </fieldset>
+      }
+    </app-confirm-sheet>
+
+    <!-- Done by someone else (BILLIAMVT-75): the same action sheet, me first -->
+    <app-confirm-sheet
+      [open]="pendingDoneBy() !== null"
+      [message]="doneByMessage()"
+      confirmLabel="Mark done"
+      busyLabel="Saving…"
+      confirmClass="primary"
+      [busy]="pendingDoneBy() !== null && saving().has(pendingDoneBy()!.id)"
+      [error]="pendingDoneBy() ? (itemErrors().get(pendingDoneBy()!.id) ?? null) : null"
+      (confirmed)="confirmDoneBy()"
+      (cancelled)="cancelDoneBy()"
+    >
+      @if (pendingDoneBy()) {
+        <fieldset class="assign-choices">
+          <legend class="visually-hidden">Done by</legend>
+          @for (member of membersMeFirst(); track member.id) {
+            <label class="choice">
+              <input type="radio" name="done-by" [checked]="doneByChoice() === member.id" (change)="doneByChoice.set(member.id)" />
               {{ member.displayName }}
             </label>
           }

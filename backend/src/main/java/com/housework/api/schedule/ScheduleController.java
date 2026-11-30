@@ -49,7 +49,7 @@ class ScheduleController {
 	@PutMapping("/api/occurrences/{id}/status")
 	OccurrenceResponse changeStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
 			@Valid @RequestBody StatusRequest request) {
-		return schedule.changeStatus(Long.parseLong(jwt.getSubject()), id, request.status());
+		return schedule.changeStatus(Long.parseLong(jwt.getSubject()), id, request.status(), request.doneById());
 	}
 
 	/**

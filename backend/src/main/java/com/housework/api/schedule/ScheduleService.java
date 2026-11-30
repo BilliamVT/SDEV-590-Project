@@ -96,7 +96,18 @@ public class ScheduleService {
 	 */
 	@Transactional
 	public OccurrenceResponse changeStatus(long userId, long occurrenceId, OccurrenceStatus status) {
+		return changeStatus(userId, occurrenceId, status, null);
+	}
+
+	/**
+	 * As above; {@code doneById} marks it done by another household member (BILLIAMVT-75), as when
+	 * one person checks off chores the other did. Only for DONE; null means the caller.
+	 */
+	@Transactional
+	public OccurrenceResponse changeStatus(long userId, long occurrenceId, OccurrenceStatus status, Long doneById) {
 		Household household = households.householdOf(userId);
+		Long by = status == OccurrenceStatus.DONE ? doneById : null;
+		households.checkMember(household.getId(), by);
 		// A task that counts from when it's done (BILLIAMVT-63) is rescheduled by this, so it's locked
 		// first: task, then day, the same order as an edit, so the two can't deadlock (decision 0007)
 		Task afterDone = occurrences.findScheduled(household.getId(), occurrenceId)
@@ -113,7 +124,7 @@ public class ScheduleService {
 			anchors.undone(afterDone, occurrenceId, today(household));
 			occurrences.flush();
 		}
-		occurrence.changeStatus(status, userId, Instant.now(clock));
+		occurrence.changeStatus(status, by != null ? by : userId, Instant.now(clock));
 		occurrences.flush();
 		if (afterDone != null && previous != OccurrenceStatus.DONE && status == OccurrenceStatus.DONE) {
 			anchors.done(afterDone, occurrenceId, today(household));

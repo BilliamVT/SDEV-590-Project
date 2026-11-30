@@ -26,8 +26,9 @@ export class BacklogService {
   }
 
   /** Marks the item done on today or an earlier day. */
-  done(id: number, date: string): Observable<void> {
-    return this.http.post<void>(`${this.url}/${id}/done`, { date });
+  done(id: number, date: string, doneById?: number): Observable<void> {
+    // doneById: done by another household member (BILLIAMVT-75); left out for the caller
+    return this.http.post<void>(`${this.url}/${id}/done`, doneById !== undefined ? { date, doneById } : { date });
   }
 
   /** Who the item is for, or Anyone with null; returns it (BILLIAMVT-64). */
