@@ -35,6 +35,8 @@ export interface ScheduledOccurrence {
   assignmentSet: boolean;
   /** The task's color, or null (BILLIAMVT-65) */
   color: TaskColor | null;
+  /** The task counts from when it's done: marking this day done, or undoing it, moves its later days (BILLIAMVT-63) */
+  afterDone: boolean;
 }
 
 export interface Schedule {

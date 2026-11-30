@@ -36,6 +36,7 @@ const occurrence = (id: number, taskName: string, date: string, extra: Partial<S
   assigneeName: null,
   assignmentSet: false,
   color: null,
+  afterDone: false,
   ...extra,
 });
 
@@ -719,6 +720,34 @@ describe('WeekView', () => {
     expect(rows[0].querySelector('.task-color-dot')?.getAttribute('data-color')).toBe('ORANGE');
     expect(rows[0].querySelector('.name')?.textContent?.trim()).toBe('Orange: Vacuum');
     expect(rows[1].querySelector('.task-color-dot')).toBeNull();
+  });
+
+  describe("a task that counts from when it's done (BILLIAMVT-63)", () => {
+    it('reloads the week after a Done, since its later days move', async () => {
+      const plants = occurrence(1, 'Water plants', '2026-11-11', { afterDone: true });
+      const { schedules, click } = await render(
+        (from, to) => of(schedule(from, to, [plants])),
+        () => of({ ...plants, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+      );
+      const loads = schedules.between.mock.calls.length;
+
+      await click('Mark Water plants done, Wednesday, Nov 11');
+
+      expect(schedules.between.mock.calls.length).toBe(loads + 1);
+    });
+
+    it("doesn't reload for a fixed schedule", async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      const { schedules, click } = await render(
+        (from, to) => of(schedule(from, to, [vacuum])),
+        () => of({ ...vacuum, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+      );
+      const loads = schedules.between.mock.calls.length;
+
+      await click('Mark Vacuum done, Wednesday, Nov 11');
+
+      expect(schedules.between.mock.calls.length).toBe(loads);
+    });
   });
 
   describe('Move to today (BILLIAMVT-62)', () => {

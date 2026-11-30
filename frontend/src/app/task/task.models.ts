@@ -30,6 +30,8 @@ export interface CreateTaskRequest {
   assigneeId?: number | null;
   /** The task's color, or null for none (BILLIAMVT-65). Editing always sends it. */
   color?: TaskColor | null;
+  /** Count from when it's done (BILLIAMVT-63); only for every few days, weeks or months */
+  afterDone?: boolean;
 }
 
 export interface Task {
@@ -53,6 +55,8 @@ export interface Task {
   assigneeId: number | null;
   /** The household's color for it, or null (BILLIAMVT-65) */
   color: TaskColor | null;
+  /** Counts from when it's done instead of a fixed calendar (BILLIAMVT-63) */
+  afterDone: boolean;
 }
 
 export interface LastDone {

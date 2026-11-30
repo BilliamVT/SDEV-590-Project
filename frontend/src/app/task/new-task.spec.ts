@@ -28,6 +28,7 @@ const savedTask = (request: CreateTaskRequest): Task => ({
   lastDone: null,
   assigneeId: null,
   color: null,
+  afterDone: false,
 });
 
 describe('NewTask', () => {
@@ -122,6 +123,46 @@ describe('NewTask', () => {
       await submit();
 
       expect(backlog.create).toHaveBeenCalledWith({ name: 'Vacuum', date: '2026-11-08', assigneeId: 1 });
+    });
+  });
+
+  describe("count from when it's done (BILLIAMVT-63)", () => {
+    const box = (element: HTMLElement) => element.querySelector<HTMLInputElement>('#task-after-done');
+
+    it('is offered only for every few days, weeks or months, off by default', async () => {
+      const { element, set } = await render();
+      for (const frequency of ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'ONCE']) {
+        await set('task-frequency', frequency);
+        expect(box(element), frequency).toBeNull();
+      }
+      for (const frequency of ['EVERY_N_DAYS', 'EVERY_N_WEEKS', 'EVERY_N_MONTHS']) {
+        await set('task-frequency', frequency);
+        expect(box(element)?.checked, frequency).toBe(false);
+      }
+      expect(element.querySelector('#task-after-done-hint')?.textContent).toContain("after the day it's marked done");
+    });
+
+    it("sends it when ticked, and says so in the preview", async () => {
+      const { tasks, element, fixture, set, submit } = await render();
+      await set('task-name', 'Water plants');
+      await set('task-frequency', 'EVERY_N_DAYS');
+      await set('task-interval', '10');
+      box(element)!.click();
+      await fixture.whenStable();
+      expect(element.querySelector('.preview')?.textContent).toContain("then every 10 days, counting from when it's done.");
+
+      await submit();
+
+      expect(tasks.create).toHaveBeenCalledWith(expect.objectContaining({ frequency: 'EVERY_N_DAYS', interval: 10, afterDone: true }));
+    });
+
+    it('leaves it out for a fixed schedule', async () => {
+      const { tasks, set, submit } = await render();
+      await set('task-name', 'Water plants');
+      await set('task-frequency', 'EVERY_N_DAYS');
+      await set('task-interval', '10');
+      await submit();
+      expect(tasks.create.mock.calls[0][0]).not.toHaveProperty('afterDone');
     });
   });
 

@@ -26,6 +26,7 @@ import com.housework.api.schedule.ScheduleDtos.OccurrenceResponse;
 import com.housework.api.schedule.ScheduleDtos.RollForwardResponse;
 import com.housework.api.schedule.ScheduleDtos.ScheduleResponse;
 import com.housework.api.task.Task;
+import com.housework.api.task.TaskAnchors;
 import com.housework.api.task.TaskRepository;
 
 /** The household's schedule for a date range, generated as needed (decision record 0005: own household only). */
@@ -46,12 +47,15 @@ public class ScheduleService {
 
 	private final OccurrenceRepository occurrences;
 
+	private final TaskAnchors anchors;
+
 	private final ScheduleGenerator generator;
 
 	private final Clock clock;
 
 	ScheduleService(HouseholdService households, TaskRepository tasks, OccurrenceRepository occurrences,
-			ScheduleGenerator generator, Clock clock) {
+			ScheduleGenerator generator, TaskAnchors anchors, Clock clock) {
+		this.anchors = anchors;
 		this.households = households;
 		this.tasks = tasks;
 		this.occurrences = occurrences;
@@ -93,11 +97,28 @@ public class ScheduleService {
 	@Transactional
 	public OccurrenceResponse changeStatus(long userId, long occurrenceId, OccurrenceStatus status) {
 		Household household = households.householdOf(userId);
+		// A task that counts from when it's done (BILLIAMVT-63) is rescheduled by this, so it's locked
+		// first: task, then day, the same order as an edit, so the two can't deadlock (decision 0007)
+		Task afterDone = occurrences.findScheduled(household.getId(), occurrenceId)
+			.flatMap(row -> tasks.findById(row.taskId()))
+			.filter(Task::isRepeatAfterDone)
+			.flatMap(task -> tasks.lockRecurring(household.getId(), task.getId()))
+			.orElse(null);
 		Occurrence occurrence = occurrences.lockInHousehold(occurrenceId, household.getId())
 			.orElseThrow(OccurrenceNotFoundException::new);
 		OccurrenceStatus previous = occurrence.getStatus();
+		// Undoing a Done: the anchor goes back while the day is still done, so rebuilding the task's
+		// pending days doesn't replace this one
+		if (afterDone != null && previous == OccurrenceStatus.DONE && status != OccurrenceStatus.DONE) {
+			anchors.undone(afterDone, occurrenceId, today(household));
+			occurrences.flush();
+		}
 		occurrence.changeStatus(status, userId, Instant.now(clock));
 		occurrences.flush();
+		if (afterDone != null && previous != OccurrenceStatus.DONE && status == OccurrenceStatus.DONE) {
+			anchors.done(afterDone, occurrenceId, today(household));
+			occurrences.flush();
+		}
 		log.info("User {} changed occurrence {} from {} to {}", userId, occurrenceId, previous, status);
 		return occurrences.findScheduled(household.getId(), occurrenceId)
 			.map(row -> OccurrenceResponse.from(row, today(household)))

@@ -123,3 +123,23 @@ button[type='submit'] {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
+
+// "Count from when it's done" (BILLIAMVT-63): a checkbox on its label's row, at touch height
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  font-weight: normal;
+
+  input {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+  }
+}
+
+.check + .hint {
+  margin: 0;
+  font-size: var(--text-sm);
+}

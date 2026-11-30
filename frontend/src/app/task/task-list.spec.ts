@@ -26,6 +26,7 @@ const task = (id: number, name: string, extra: Partial<Task> = {}): Task => ({
   lastDone: null,
   assigneeId: null,
   color: null,
+  afterDone: false,
   ...extra,
 });
 

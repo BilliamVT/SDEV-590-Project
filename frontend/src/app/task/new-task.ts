@@ -79,6 +79,8 @@ export class NewTask {
     estimatedMinutes: [null as number | null, [Validators.min(1), Validators.max(1440)]],
     // Anyone (null) or a household member (BILLIAMVT-64)
     assigneeId: [null as number | null],
+    // Count from when it's done (BILLIAMVT-63); off: a fixed calendar
+    afterDone: [false],
     // None (null) or one of the palette's colors (BILLIAMVT-65)
     color: [null as TaskColor | null],
   });
@@ -122,6 +124,7 @@ export class NewTask {
             estimatedMinutes: task.estimatedMinutes,
             assigneeId: task.assigneeId,
             color: task.color,
+            afterDone: task.afterDone,
           });
           this.originalStart.set(task.startsOn);
           this.loading.set(false);
@@ -233,7 +236,9 @@ export class NewTask {
         then = `every ${value.interval} days`;
     }
     const date = first.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
-    return `First time: ${date}, then ${then}.`;
+    // Counting from when it's done, the later dates depend on when it's marked done (BILLIAMVT-63)
+    const afterDone = this.intervalLimit() !== undefined && this.form.controls.afterDone.value;
+    return `First time: ${date}, then ${then}${afterDone ? ", counting from when it's done" : ''}.`;
   }
 
   protected startInvalid(): boolean {
@@ -313,7 +318,11 @@ export class NewTask {
   private request(): CreateTaskRequest {
     const value = this.form.getRawValue();
     const request: CreateTaskRequest = { name: value.name!.trim(), frequency: this.frequency() as Frequency };
-    if (this.intervalLimit()) request.interval = value.interval!;
+    if (this.intervalLimit()) {
+      request.interval = value.interval!;
+      // Always sent on an edit, where false turns it off; left out for a fixed schedule when adding
+      if (this.taskId !== null || value.afterDone) request.afterDone = !!value.afterDone;
+    }
     if (this.needsDay()) request.daysOfWeek = value.daysOfWeek!;
     if (this.frequency() === 'MONTHLY') request.dayOfMonth = Number(value.dayOfMonth);
     if (this.needsStartDate()) request.startsOn = value.startsOn!;

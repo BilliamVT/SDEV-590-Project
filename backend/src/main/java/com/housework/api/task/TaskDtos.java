@@ -40,21 +40,28 @@ public final class TaskDtos {
 			/** A household member, or null for Anyone (BILLIAMVT-64) */
 			Long assigneeId,
 			/** Optional; null for none (BILLIAMVT-65) */
-			TaskColor color) {
+			TaskColor color,
+			/**
+			 * Count from when it's done (BILLIAMVT-63): only for every few days, weeks or months; null
+			 * or false for a fixed schedule
+			 */
+			Boolean afterDone) {
 	}
 
 	/** Includes the menu fields the rule was built from, so the edit form can be filled in. */
 	public record TaskResponse(Long id, String name, String recurrenceRule, String schedule, Frequency frequency,
 			Integer interval, List<DayOfWeek> daysOfWeek, Integer dayOfMonth, LocalDate startsOn, Integer estimatedMinutes,
-			boolean active, LastDone lastDone, Long assigneeId, TaskColor color) {
+			boolean active, LastDone lastDone, Long assigneeId, TaskColor color, boolean afterDone) {
 
 		/** {@code lastDone} is null if the task has never been done. */
 		static TaskResponse from(Task task, LastDone lastDone) {
 			RecurrenceRules.MenuChoice choice = RecurrenceRules.parse(task.getRecurrenceRule());
-			return new TaskResponse(task.getId(), task.getName(), task.getRecurrenceRule(),
-					RecurrenceRules.describe(task.getRecurrenceRule()), choice.frequency(), choice.interval(),
+			String schedule = RecurrenceRules.describe(task.getRecurrenceRule())
+					+ (task.isRepeatAfterDone() ? " after it's done" : "");
+			return new TaskResponse(task.getId(), task.getName(), task.getRecurrenceRule(), schedule,
+					choice.frequency(), choice.interval(),
 					choice.daysOfWeek(), choice.dayOfMonth(), task.getStartsOn(), task.getEstimatedMinutes(),
-					task.isActive(), lastDone, task.getAssignedTo(), task.getColor());
+					task.isActive(), lastDone, task.getAssignedTo(), task.getColor(), task.isRepeatAfterDone());
 		}
 
 	}
