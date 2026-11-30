@@ -59,7 +59,7 @@ test('a day can be moved to another day from its menu, without dragging (BILLIAM
   await expect(today(page).getByText('Vacuum')).toBeHidden();
 });
 
-test('a day can be dragged to another day (BILLIAMVT-28, drag-drop flag on locally)', async ({ page, browserName }) => {
+test('a day can be dragged to another day (BILLIAMVT-28)', async ({ page, browserName }) => {
   // A mouse drag; touch (press and hold) is checked on a real iPhone
   test.skip(browserName !== 'chromium', 'Mouse drag in Chromium only');
   // Tall enough that today and Saturday are both on screen: the mouse can't drag past the window

@@ -5,7 +5,6 @@ import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
 import { BacklogService } from '../backlog/backlog.service';
-import { FeatureFlagsService } from '../feature/feature-flags.service';
 import { HouseholdService } from '../household/household.service';
 import { Announcer } from '../shared/announcer';
 import { Toast } from '../shared/toast';
@@ -63,10 +62,6 @@ describe('WeekView', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  /** The drag-drop flag (BILLIAMVT-28); off unless a test turns it on */
-  const dragDrop = signal(false);
-  beforeEach(() => dragDrop.set(false));
-
   async function render(
     between: (from: string, to: string) => Observable<Schedule> = (from, to) => of(schedule(from, to)),
     changeStatus: (id: number, status: OccurrenceStatus) => Observable<ScheduledOccurrence> = () => NEVER,
@@ -95,7 +90,6 @@ describe('WeekView', () => {
         { provide: ScheduleService, useValue: schedules },
         { provide: BacklogService, useValue: backlog },
         { provide: AuthService, useValue: { user: signal({ id: ME, email: 'pat@example.com', displayName: 'Pat' }) } },
-        { provide: FeatureFlagsService, useValue: { dragDrop } },
         { provide: HouseholdService, useValue: { members: signal(MEMBERS), load: () => NEVER } },
       ],
     }).compileComponents();
@@ -1196,20 +1190,13 @@ describe('WeekView', () => {
         isPointerOverContainer,
       });
 
-    it('is off while the flag is off: no row can be dragged', async () => {
-      const { element } = await render(withRows);
-      expect(element.querySelectorAll('.occurrence.draggable')).toHaveLength(0);
-    });
-
-    it("with the flag on, only pending days of tasks that still exist can be dragged", async () => {
-      dragDrop.set(true);
+    it("only pending days of tasks that still exist can be dragged", async () => {
       const { element } = await render(withRows);
       const draggable = [...element.querySelectorAll('.occurrence.draggable .name')].map((n) => n.textContent);
       expect(draggable).toEqual(['Vacuum']);
     });
 
     it('only accepts drops on today or later', async () => {
-      dragDrop.set(true);
       const { fixture } = await render(withRows);
       const accepts = (fixture.componentInstance as unknown as {
         acceptsDrop: (drag: unknown, list: { data: string }) => boolean;
@@ -1220,7 +1207,6 @@ describe('WeekView', () => {
     });
 
     it('moves the row at once, saves it with the move API, and says so', async () => {
-      dragDrop.set(true);
       const { schedules, element, fixture } = await render(withRows, undefined, undefined, undefined, (id, date) =>
         of({ ...vacuum, date }),
       );
@@ -1235,7 +1221,6 @@ describe('WeekView', () => {
     });
 
     it('offers Undo, which moves the row back to its day and place', async () => {
-      dragDrop.set(true);
       const { schedules, element, fixture } = await render(withRows, undefined, undefined, undefined, (id, date) =>
         of({ ...vacuum, date }),
       );
@@ -1255,7 +1240,6 @@ describe('WeekView', () => {
     });
 
     it('offers no Undo for an overdue day moved forward: it can\'t go back to the past', async () => {
-      dragDrop.set(true);
       const mop = occurrence(4, 'Mop', '2026-11-10', { overdue: true });
       const { fixture } = await render(
         (from, to) => of(schedule(from, to, [mop])),
@@ -1273,7 +1257,6 @@ describe('WeekView', () => {
     });
 
     it("stops the page scrolling only while a row is dragged (iPhone Safari)", async () => {
-      dragDrop.set(true);
       const { fixture } = await render(withRows);
       const touchMove = () => {
         const event = new Event('touchmove', { cancelable: true });
@@ -1290,7 +1273,6 @@ describe('WeekView', () => {
     });
 
     it('also stops it once a hold on a draggable row is complete, before the drag starts (iPhone Safari)', async () => {
-      dragDrop.set(true);
       const { element } = await render(withRows);
       vi.useFakeTimers();
       try {
@@ -1333,7 +1315,6 @@ describe('WeekView', () => {
     });
 
     it('does nothing when let go outside any day, e.g. below the week', async () => {
-      dragDrop.set(true);
       const { schedules, element, fixture } = await render(withRows);
 
       // The CDK still has it in Saturday, the last day it passed over
@@ -1346,7 +1327,6 @@ describe('WeekView', () => {
     });
 
     it('does nothing when dropped back on its own day', async () => {
-      dragDrop.set(true);
       const { schedules, fixture } = await render(withRows);
 
       drop(fixture.componentInstance, vacuum, '2026-11-11');
@@ -1355,7 +1335,6 @@ describe('WeekView', () => {
     });
 
     it('puts the row back and shows why when saving fails', async () => {
-      dragDrop.set(true);
       const { element, fixture } = await render(withRows, undefined, undefined, undefined, () =>
         throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Pick today or a later day.' } })),
       );
@@ -1369,7 +1348,6 @@ describe('WeekView', () => {
     });
 
     it('reloads the week with a notice when the day changed meanwhile (BILLIAMVT-55)', async () => {
-      dragDrop.set(true);
       let calls = 0;
       const doneBySam = { ...vacuum, status: 'DONE' as const, completedById: 2, completedByName: 'Sam' };
       const { element, fixture } = await render(
