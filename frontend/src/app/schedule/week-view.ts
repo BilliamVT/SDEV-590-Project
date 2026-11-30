@@ -6,7 +6,6 @@ import { Observable, Subscription } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { BacklogService } from '../backlog/backlog.service';
-import { FeatureFlagsService } from '../feature/feature-flags.service';
 import { firstName } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { Announcer } from '../shared/announcer';
@@ -57,7 +56,6 @@ export class WeekView {
   private readonly backlog = inject(BacklogService);
   private readonly announcer = inject(Announcer);
   private readonly auth = inject(AuthService);
-  private readonly flags = inject(FeatureFlagsService);
   private readonly toast = inject(Toast);
   private readonly households = inject(HouseholdService);
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement;
@@ -89,10 +87,9 @@ export class WeekView {
   /** The day the delete action sheet is open for */
   protected readonly choosingDelete = signal<number | null>(null);
   /**
-   * Drag-and-drop between days (BILLIAMVT-28), behind the drag-drop flag. On a phone a row is picked
+   * Drag-and-drop between days (BILLIAMVT-28; always on since BILLIAMVT-76). On a phone a row is picked
    * up by pressing and holding it, so a quick tap still works and a swipe still scrolls.
    */
-  protected readonly dragEnabled = computed(() => this.flags.dragDrop());
   protected readonly dragStartDelay = { touch: 200, mouse: 0 };
   /**
    * How fast the page scrolls when a dragged row is held near the top or bottom edge: 10 px a frame
@@ -418,10 +415,9 @@ export class WeekView {
     this.dragFromHeight.set(null);
   }
 
-  /** Pending days of tasks that still exist can be dragged, while the flag is on. */
+  /** Pending days of tasks that still exist can be dragged. */
   protected canDrag(occurrence: ScheduledOccurrence): boolean {
     return (
-      this.dragEnabled() &&
       occurrence.status === 'PENDING' &&
       !occurrence.taskDeleted &&
       !this.saving().has(occurrence.id)

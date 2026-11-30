@@ -56,7 +56,7 @@
       <p class="hint">Loading your week… The server sleeps when it isn't in use, so this can take up to a minute.</p>
     } @else {
       <!-- Each day is a drop target for drag-and-drop (BILLIAMVT-28), including empty days -->
-      <ol class="days" [class.refreshing]="dimmed()" [attr.aria-busy]="loading()" [class.dragging]="dragging()" [class.drag-enabled]="dragEnabled()" cdkDropListGroup>
+      <ol class="days" [class.refreshing]="dimmed()" [attr.aria-busy]="loading()" [class.dragging]="dragging()" cdkDropListGroup>
         @for (day of days(); track day.date) {
           <li
             class="day"
@@ -69,7 +69,6 @@
             [style.min-height.px]="day.date === dragFrom() ? dragFromHeight() : null"
             cdkDropList
             [cdkDropListData]="day.date"
-            [cdkDropListDisabled]="!dragEnabled()"
             [cdkDropListSortingDisabled]="true"
             [cdkDropListEnterPredicate]="acceptsDrop"
             [cdkDropListAutoScrollStep]="autoScrollStep"

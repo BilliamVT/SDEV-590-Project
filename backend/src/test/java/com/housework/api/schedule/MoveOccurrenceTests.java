@@ -21,7 +21,7 @@ import com.housework.api.IntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Moving one occurrence to another day (BILLIAMVT-27), with the drag-drop flag on (test profile). */
+/** Moving one occurrence to another day (BILLIAMVT-27). */
 @IntegrationTest
 @Transactional
 class MoveOccurrenceTests {
@@ -190,14 +190,6 @@ class MoveOccurrenceTests {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"date\": \"%s\"}".formatted(today))).hasStatus(401);
 		assertThat(ids(schedule(alex, today, today))).containsExactly((int) id);
-	}
-
-	@Test
-	void theFeaturesEndpointSaysDragDropIsOnWithoutALogin() {
-		MvcTestResult result = mvc.get().uri("/api/features").exchange();
-
-		assertThat(result).hasStatusOk();
-		assertThat(JsonPath.<Boolean>read(body(result), "$.dragDrop")).isTrue();
 	}
 
 	private MvcTestResult move(String token, long id, LocalDate date) {

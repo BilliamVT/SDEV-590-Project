@@ -282,7 +282,7 @@
 // With drag-and-drop on, an empty day is 56 px tall: easy to drop on with a finger, and closer to a
 // one-task day (88 px), so it grows less when a row lands on it, while still reading as a compact
 // line. Always, not just while dragging, so the week doesn't shift under the finger.
-.days.drag-enabled .day.empty-day {
+.days .day.empty-day {
   min-height: 3.5rem;
   align-items: center;
 }

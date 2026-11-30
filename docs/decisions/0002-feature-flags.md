@@ -84,6 +84,8 @@ Built as planned, in the `feature` package, with three differences:
 
 **Update (BILLIAMVT-56, 2026-11-18):** the move API left the flag when Move shipped in the ⋯ menu, the non-drag way to move required by WCAG 2.2 SC 2.5.7. Release toggles come off each part as it's finished, so `dragDrop` now hides only the drag UI (BILLIAMVT-28). The backend's 404-while-off check was removed with it, since nothing else used it; add it back for the next unreleased endpoint (e.g. task dependencies, BILLIAMVT-29).
 
+**Update (BILLIAMVT-76, 2026-11-30):** drag-and-drop was on in production from 2026-11-20 and kept behind its flag through the household week (Nov 22–28) as a kill switch. With no problems, the flag was removed, and the mechanism with it, since `dragDrop` was its only flag: the `feature` package (`FeatureFlags`, `FeatureProperties`, `FeatureConfig`, `FeatureController` and `GET /api/features`), the `features.*` properties, and the front end's `FeatureFlagsService`. To flag the next unfinished feature (e.g. task dependencies, BILLIAMVT-29), restore them from the last commit that had them, `9d6713a` (`git checkout 9d6713a -- backend/src/main/java/com/housework/api/feature frontend/src/app/feature`), add the flag, and re-add the app initializer, the `GET /api/features` permit in `SecurityConfig` and the properties. The decision itself (Option A) stands.
+
 ## Sources
 
 - [Spring Boot reference: externalized configuration and relaxed binding](https://docs.spring.io/spring-boot/reference/features/external-config.html)
