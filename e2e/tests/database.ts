@@ -59,3 +59,20 @@ export async function householdTodayIsSunday(household: string): Promise<boolean
     return result.rows[0].dow === 0;
   });
 }
+
+/**
+ * A task's pending days, as days from the household's today (0 = today, 3 = in 3 days), in date
+ * order (BILLIAMVT-63).
+ */
+export async function pendingDayOffsets(household: string, task: string): Promise<number[]> {
+  return withDatabase(async (client) => {
+    const result = await client.query<{ offset: number }>(
+      `select (o.scheduled_date - (now() at time zone h.time_zone)::date)::int as offset
+         from occurrence o join task t on t.id = o.task_id join household h on h.id = t.household_id
+        where h.name = $1 and t.name = $2 and o.status = 'PENDING'
+        order by o.scheduled_date`,
+      [household, task],
+    );
+    return result.rows.map((row) => row.offset);
+  });
+}

@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { addTask, confirmSheet, formReady, signUpWithHousehold, today } from './helpers';
+import { pendingDayOffsets } from './database';
+import { addTask, confirmSheet, createHousehold, formReady, register, signUpWithHousehold, today, weekLoaded } from './helpers';
 
 /** Changes made on the Tasks page show in the week on the home page. */
 test('editing, pausing, resuming and deleting a task changes the week', async ({ page }) => {
@@ -131,4 +132,43 @@ test('a task gets a color, shown as a dot on the week and Your tasks, and can lo
   await page.getByRole('radio', { name: 'None' }).check();
   await page.getByRole('button', { name: 'Save task' }).click();
   await expect(page.locator('.task').filter({ hasText: 'Dishes' }).locator('.task-color-dot')).toHaveCount(0);
+});
+
+test("a task can count from when it's done: marking it done early moves the next one (BILLIAMVT-63)", async ({ page }) => {
+  const household = `After done ${Date.now()}`;
+  await register(page, 'Pat');
+  await createHousehold(page, household);
+  // Every 3 days from tomorrow, counting from when it's done
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowIso = tomorrow.toLocaleDateString('en-CA');
+  await page.getByRole('link', { name: 'Add a task' }).click();
+  await formReady(page.getByLabel('Task', { exact: true }));
+  await page.getByLabel('Task', { exact: true }).fill('Water plants');
+  await page.getByLabel('Repeats').selectOption({ label: 'Every few days' });
+  await page.getByLabel(/Every how many days/).fill('3');
+  await page.getByLabel('Starting').fill(tomorrowIso);
+  await page.getByLabel("Count from when it's done").check();
+  await expect(page.locator('.preview')).toContainText("then every 3 days, counting from when it's done.");
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await expect(page.locator('.toast')).toContainText("Saved: Water plants, every 3 days after it's done.");
+  expect(await pendingDayOffsets(household, 'Water plants')).toEqual(expect.arrayContaining([1, 4, 7]));
+
+  // Done early, today: the next one counts from today, so it's in 3 days, not 4
+  await weekLoaded(page);
+  if ((await page.locator(`.day[data-date="${tomorrowIso}"]`).count()) === 0) {
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await weekLoaded(page);
+  }
+  await page.locator(`.day[data-date="${tomorrowIso}"]`).getByRole('button', { name: /^Mark Water plants done/ }).click();
+  await expect(page.locator(`.day[data-date="${tomorrowIso}"]`).getByText('Done by Pat')).toBeVisible();
+  await expect.poll(() => pendingDayOffsets(household, 'Water plants')).toEqual(expect.arrayContaining([3, 6]));
+  expect(await pendingDayOffsets(household, 'Water plants')).not.toContain(4);
+
+  // Undo puts it back on its calendar
+  await page.locator(`.day[data-date="${tomorrowIso}"]`).getByRole('button', { name: /^Undo Water plants/ }).click();
+  await expect.poll(() => pendingDayOffsets(household, 'Water plants')).toEqual(expect.arrayContaining([1, 4, 7]));
+
+  await page.getByRole('link', { name: 'Your tasks' }).click();
+  await expect(page.locator('.task').filter({ hasText: 'Water plants' })).toContainText("Every 3 days after it's done");
 });

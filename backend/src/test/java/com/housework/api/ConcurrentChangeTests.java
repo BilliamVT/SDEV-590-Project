@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.housework.api.schedule.OccurrenceNotFoundException;
 import com.housework.api.schedule.OccurrenceNotMovableException;
 import com.housework.api.schedule.OccurrenceStatus;
 import com.housework.api.schedule.ScheduleService;
@@ -146,6 +147,34 @@ class ConcurrentChangeTests {
 	}
 
 	/**
+	 * Two days of a task that counts from when it's done (BILLIAMVT-63), marked done at once (as on two
+	 * members' phones): the
+	 * first reschedules the task and replaces the second's day, so the second finds it gone (404,
+	 * and the week reloads) instead of rescheduling from a stale schedule. No deadlock: both lock the
+	 * task before the day.
+	 */
+	@Test
+	void twoDaysOfAnAfterDoneTaskMarkedDoneAtOnceEndWithOneSchedule() {
+		Member pat = member();
+		long taskId = taskService.create(pat.id, new CreateTaskRequest("Water plants", Frequency.EVERY_N_DAYS, 3, null,
+				null, today.plusDays(1), null, null, null, true)).id();
+		long first = occurrenceId(taskId, today.plusDays(1));
+		long second = occurrenceId(taskId, today.plusDays(4));
+
+		CompletableFuture<?> other = overlapping(() -> scheduleService.changeStatus(pat.id, first, OccurrenceStatus.DONE),
+				() -> scheduleService.changeStatus(pat.id, second, OccurrenceStatus.DONE));
+
+		assertThat(failure(other)).as("its day was replaced").isInstanceOf(OccurrenceNotFoundException.class);
+		assertThat(jdbc.sql("select scheduled_date from occurrence where task_id = ? and status = 'PENDING' order by 1")
+			.param(taskId)
+			.query(LocalDate.class)
+			.list()).as("next counts from today").startsWith(today.plusDays(3), today.plusDays(6));
+		assertThat(jdbc.sql("select count(*) from occurrence where task_id = ? and status = 'DONE'").param(taskId)
+			.query(Long.class)
+			.single()).isEqualTo(1);
+	}
+
+	/**
 	 * Runs {@code first} in a transaction, starts {@code second} on another thread while it's still
 	 * open, then commits. Returns the second, finished.
 	 */
@@ -185,7 +214,7 @@ class ConcurrentChangeTests {
 	}
 
 	private void rename(Member member, long taskId, String name) {
-		taskService.update(member.id, taskId, new CreateTaskRequest(name, Frequency.DAILY, null, null, null, null, null, null, null));
+		taskService.update(member.id, taskId, new CreateTaskRequest(name, Frequency.DAILY, null, null, null, null, null, null, null, null));
 	}
 
 	private long pendingFrom(long taskId, LocalDate from) {

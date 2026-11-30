@@ -66,8 +66,10 @@ public class TaskService {
 		LocalDate today = today(household);
 		Schedule schedule = schedule(request, today);
 		households.checkMember(household.getId(), request.assigneeId());
+		boolean afterDone = afterDone(request);
 		Task task = new Task(household.getId(), request.name().strip(), schedule.rule(), schedule.startsOn(),
 				request.estimatedMinutes());
+		task.setRepeatAfterDone(afterDone);
 		task.assignTo(request.assigneeId());
 		task.setColor(request.color());
 		task = tasks.save(task);
@@ -102,7 +104,10 @@ public class TaskService {
 		Task task = task(household, taskId);
 		LocalDate today = today(household);
 		households.checkMember(household.getId(), request.assigneeId());
+		boolean afterDone = afterDone(request);
 		task.rename(request.name().strip(), request.estimatedMinutes());
+		// Turning it on or off doesn't move today's days: it applies from the next Done
+		task.setRepeatAfterDone(afterDone);
 		// Days given their own assignee keep it; the rest follow the task (V5)
 		task.assignTo(request.assigneeId());
 		task.setColor(request.color());
@@ -145,6 +150,15 @@ public class TaskService {
 		task.delete(Instant.now(clock));
 		schedule.removeUpcoming(task, today(household));
 		log.info("User {} deleted task {}", userId, task.getId());
+	}
+
+	/** Count from when it's done (BILLIAMVT-63): only for schedules with an interval. */
+	private static boolean afterDone(CreateTaskRequest request) {
+		boolean afterDone = Boolean.TRUE.equals(request.afterDone());
+		if (afterDone && !TaskAnchors.AFTER_DONE.contains(request.frequency())) {
+			throw new InvalidScheduleException("Only every few days, weeks or months can count from when it's done.");
+		}
+		return afterDone;
 	}
 
 	/** A task to change, locked until the transaction ends (decision record 0007). */

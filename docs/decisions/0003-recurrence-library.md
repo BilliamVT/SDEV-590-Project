@@ -70,6 +70,8 @@ Use **ical4j 4.4.0** (Option A), behind a small interface of our own (e.g. `Recu
 - **Validation:** an invalid rule throws, so the API validates the rule when a task is saved (BILLIAMVT-21), never during generation.
 - **Testing:** the cases above become unit tests of `RecurrenceCalculator` in BILLIAMVT-38, counting toward the 80% coverage target.
 
+- **Count from when it's done (BILLIAMVT-63, 2026-11-30):** RFC 5545 has no rule for "every 10 days after the last time it was done", so it isn't a new rule. A task with this option keeps its ordinary rule, and its anchor moves instead: when a day is marked done, the start date (`DTSTART`) becomes the next due date, the done day plus the interval (every few weeks: the first chosen weekday on or after that; every few months: the rule is rebuilt with that day of the month), and the task's pending, unmoved later days are generated again from it, as an edit does. The previous anchor is kept on the task so undoing that Done can restore it; only the latest Done can be undone, since an older one's anchor has already been overtaken. A calendar export (BILLIAMVT-33) would export the generated days, not the rule.
+
 ## Revisit if
 
 - ical4j stops being maintained, or a security issue appears in it or its dependencies.

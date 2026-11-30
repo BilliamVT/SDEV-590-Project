@@ -33,6 +33,7 @@ describe('NewTask (editing)', () => {
     lastDone: null,
     assigneeId: null,
     color: null,
+    afterDone: false,
   };
 
   async function render(task: Task = existing) {
@@ -93,6 +94,17 @@ describe('NewTask (editing)', () => {
     expect(tasks.update).toHaveBeenCalledWith(7, expect.objectContaining({ color: null }));
   });
 
+  it("shows count from when it's done, and turns it off (BILLIAMVT-63)", async () => {
+    const { tasks, element, submit } = await render({ ...existing, afterDone: true });
+    const box = element.querySelector<HTMLInputElement>('#task-after-done')!;
+    expect(box.checked).toBe(true);
+
+    box.click();
+    await submit();
+
+    expect(tasks.update).toHaveBeenCalledWith(7, expect.objectContaining({ afterDone: false }));
+  });
+
   it("doesn't offer Never: an existing task keeps a schedule (BILLIAMVT-59)", async () => {
     const { element } = await render();
     const options = [...element.querySelectorAll<HTMLOptionElement>('#task-frequency option')].map((o) => o.value);
@@ -116,6 +128,7 @@ describe('NewTask (editing)', () => {
       estimatedMinutes: 5,
       assigneeId: null,
       color: null,
+      afterDone: false,
     });
     expect(router.navigate).toHaveBeenCalledWith(['/tasks']);
     // A toast, with no "Add another" after an edit (BILLIAMVT-57)

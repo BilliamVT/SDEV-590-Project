@@ -24,6 +24,12 @@
     @if (attempted() && intervalInvalid()) {
       <p class="field-error" id="task-interval-error">Enter a whole number from 2 to {{ limit.max }}.</p>
     }
+    <!-- Count from when it's done (BILLIAMVT-63): only for schedules with an interval -->
+    <label class="check" for="task-after-done">
+      <input id="task-after-done" type="checkbox" formControlName="afterDone" aria-describedby="task-after-done-hint" />
+      Count from when it's done
+    </label>
+    <p class="hint" id="task-after-done-hint">The next one is due that many {{ limit.unit }} after the day it's marked done, early or late, instead of on a fixed calendar.</p>
   }
 
   @if (needsDay()) {

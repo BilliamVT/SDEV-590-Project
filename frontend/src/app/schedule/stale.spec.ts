@@ -21,6 +21,7 @@ const vacuum = (extra: Partial<ScheduledOccurrence> = {}): ScheduledOccurrence =
   assigneeName: null,
   assignmentSet: false,
   color: null,
+  afterDone: false,
   ...extra,
 });
 

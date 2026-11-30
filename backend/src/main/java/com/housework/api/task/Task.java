@@ -44,6 +44,15 @@ public class Task {
 	/** Who is meant to do it (BILLIAMVT-64); null means Anyone. Days can override it (Occurrence). */
 	private Long assignedTo;
 
+	/** Repeats from the day it's marked done instead of a fixed calendar (BILLIAMVT-63, V7) */
+	private boolean repeatAfterDone;
+
+	/** The anchor (starts_on) from before the latest Done moved it, so that Done can be undone */
+	private LocalDate anchorBeforeDone;
+
+	/** The day whose Done moved the anchor */
+	private Long anchoredBy;
+
 	/** The household's color for this task, or null for none (BILLIAMVT-65) */
 	@Enumerated(EnumType.STRING)
 	private TaskColor color;
@@ -114,6 +123,39 @@ public class Task {
 		this.assignedTo = userId;
 	}
 
+	public boolean isRepeatAfterDone() {
+		return repeatAfterDone;
+	}
+
+	void setRepeatAfterDone(boolean repeatAfterDone) {
+		this.repeatAfterDone = repeatAfterDone;
+	}
+
+	public LocalDate getAnchorBeforeDone() {
+		return anchorBeforeDone;
+	}
+
+	public Long getAnchoredBy() {
+		return anchoredBy;
+	}
+
+	/** A Done moved the anchor: keeps the one from before, so undoing that Done can restore it. */
+	void reanchor(String recurrenceRule, LocalDate startsOn, long byOccurrence) {
+		LocalDate before = this.startsOn;
+		this.recurrenceRule = recurrenceRule;
+		this.startsOn = startsOn;
+		this.anchorBeforeDone = before;
+		this.anchoredBy = byOccurrence;
+	}
+
+	/** Undoing that Done: back on the anchor from before. */
+	void restoreAnchor(String recurrenceRule, LocalDate startsOn) {
+		this.recurrenceRule = recurrenceRule;
+		this.startsOn = startsOn;
+		this.anchorBeforeDone = null;
+		this.anchoredBy = null;
+	}
+
 	public TaskColor getColor() {
 		return color;
 	}
@@ -134,6 +176,9 @@ public class Task {
 	void reschedule(String recurrenceRule, LocalDate startsOn) {
 		this.recurrenceRule = recurrenceRule;
 		this.startsOn = startsOn;
+		// A new schedule replaces any Done's anchor, so that Done can no longer put it back
+		this.anchorBeforeDone = null;
+		this.anchoredBy = null;
 	}
 
 	void pause() {

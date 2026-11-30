@@ -313,6 +313,10 @@ export class WeekView {
         );
         this.changed.emit();
         this.announcer.announce(`${occurrence.taskName} ${STATUS_WORDS[status]}`);
+        // Counting from when it's done, a Done (or undoing one) moves the task's later days (BILLIAMVT-63)
+        if (updated.afterDone && (status === 'DONE' || occurrence.status === 'DONE')) {
+          this.load();
+        }
         if (fromMenu) {
           this.focusMore(id);
         }
