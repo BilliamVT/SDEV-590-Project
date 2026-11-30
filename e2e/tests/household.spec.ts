@@ -159,6 +159,28 @@ test('a day can be marked done by another member, and a backlog item too (BILLIA
   await sam.context().close();
 });
 
+test('copying the invite code says so (BILLIAMVT-70)', async ({ page, context, browserName }) => {
+  await register(page, 'Pat');
+  await createHousehold(page, 'Maple Street');
+  await openSettings(page);
+  const code = (await page.locator('code').textContent())!.trim();
+
+  if (browserName === 'chromium') {
+    // Chromium lets a test allow the clipboard, so the copy itself is checked
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.locator('.toast')).toContainText('Invite code copied.');
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+  } else {
+    // WebKit can't be given the permission: either it copies, or the app says to copy it by hand
+    await page.getByRole('button', { name: 'Copy' }).click();
+    await expect(
+      page.locator('.toast').filter({ hasText: 'Invite code copied.' }).or(page.getByText("Couldn't copy it here")),
+    ).toBeVisible();
+  }
+});
+
 /**
  * Two phones on the same week (BILLIAMVT-55, decision record 0007): coming back to the app shows
  * what changed, and acting on something that already changed reloads the week and says so,

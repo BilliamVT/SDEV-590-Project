@@ -9,6 +9,7 @@ import { AuthService } from '../auth/auth.service';
 import { Household } from './household.models';
 import { HouseholdCard } from './household-card';
 import { HouseholdService } from './household.service';
+import { Toast } from '../shared/toast';
 
 const mine: Household = {
   id: 1,
@@ -70,6 +71,86 @@ describe('HouseholdCard', () => {
     const { element } = await render();
     expect(element.querySelector('li')?.textContent).toBe('Bill');
     expect(element.querySelector('code')?.textContent).toBe('K7QM-3XRP');
+  });
+
+  describe('sharing the invite code (BILLIAMVT-70)', () => {
+    /** Sets (or removes, with undefined) a browser feature on navigator for one test */
+    const stub = (name: 'clipboard' | 'share', value: unknown) =>
+      Object.defineProperty(navigator, name, { value, configurable: true, writable: true });
+    afterEach(() => {
+      stub('clipboard', undefined);
+      stub('share', undefined);
+      window.getSelection()?.removeAllRanges();
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('copies the code, says so in a toast, and the button reads Copied', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      stub('clipboard', { writeText });
+      const { element, click } = await render();
+
+      await click('Copy');
+      await settle();
+
+      expect(writeText).toHaveBeenCalledWith('K7QM-3XRP');
+      expect(TestBed.inject(Toast).message()).toBe('Invite code copied.');
+      expect([...element.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Copied')).toBe(true);
+      expect(element.querySelector('.notice')).toBeNull();
+    });
+
+    it("says so and selects the code when there's no clipboard, as on an http page", async () => {
+      stub('clipboard', undefined);
+      const { element, click } = await render();
+
+      await click('Copy');
+
+      expect(element.querySelector('.notice')?.textContent).toContain("Couldn't copy it here");
+      expect(window.getSelection()?.toString()).toBe('K7QM-3XRP');
+    });
+
+    it('says so when the browser refuses to copy', async () => {
+      stub('clipboard', { writeText: () => Promise.reject(new Error('denied')) });
+      const { element, click } = await render();
+
+      await click('Copy');
+      await settle();
+
+      expect(element.querySelector('.notice')?.textContent).toContain("Couldn't copy it here");
+    });
+
+    it("offers Share only where there's a share sheet, with the code and a link", async () => {
+      const { element: without } = await render();
+      expect([...without.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain('Share');
+
+      TestBed.resetTestingModule();
+      const share = vi.fn(() => Promise.resolve());
+      stub('share', share);
+      const { click } = await render();
+      await click('Share');
+
+      expect(share).toHaveBeenCalledWith({
+        title: 'Join our household',
+        text: 'Join our household on Housework Scheduler with the invite code K7QM-3XRP',
+        url: document.baseURI,
+      });
+    });
+
+    it('closing the share sheet is fine, but a failed share falls back to copying', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      stub('clipboard', { writeText });
+      stub('share', () => Promise.reject(new DOMException('closed', 'AbortError')));
+      const { click } = await render();
+      await click('Share');
+      await settle();
+      expect(writeText).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      stub('share', () => Promise.reject(new Error('failed')));
+      const { click: clickAgain } = await render();
+      await clickAgain('Share');
+      await settle();
+      expect(writeText).toHaveBeenCalledWith('K7QM-3XRP');
+    });
   });
 
   it('warns before leaving a household the user is the only member of, then joins', async () => {
