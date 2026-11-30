@@ -106,6 +106,18 @@
                       (input)="setDate($any($event.target).value)"
                     />
                   </div>
+                  @if (picking()!.action === 'done' && (members()?.length ?? 0) > 1) {
+                    <!-- Who did it, if not me (BILLIAMVT-75) -->
+                    <div class="field">
+                      <label [for]="'backlog-done-by-' + item.id">Done by</label>
+                      <select [id]="'backlog-done-by-' + item.id" (change)="setDoneBy($any($event.target).value)">
+                        <option value="">Me</option>
+                        @for (member of othersThanMe(); track member.id) {
+                          <option [value]="member.id">{{ member.displayName }}</option>
+                        }
+                      </select>
+                    </div>
+                  }
                   <p class="actions">
                     <button type="button" class="primary" [disabled]="saving().has(item.id)" (click)="confirm(item)">
                       {{ picking()!.action === 'done' ? 'Mark done' : 'Add to day' }}

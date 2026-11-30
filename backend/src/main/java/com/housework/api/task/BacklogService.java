@@ -118,12 +118,20 @@ public class BacklogService {
 	/** Marks an open item done on today or an earlier day; it then shows in the week view as done. */
 	@Transactional
 	public void done(long userId, long itemId, LocalDate date) {
+		done(userId, itemId, date, null);
+	}
+
+	/** As above; {@code doneById} is the household member who did it, if not the caller (BILLIAMVT-75). */
+	@Transactional
+	public void done(long userId, long itemId, LocalDate date, Long doneById) {
 		Household household = households.householdOf(userId);
+		households.checkMember(household.getId(), doneById);
 		Task item = openItem(household, itemId);
 		if (date.isAfter(today(household))) {
 			throw new InvalidScheduleException("Choose today or an earlier day.");
 		}
-		occurrences.place(item.getId(), date, OccurrenceStatus.DONE.name(), userId, Instant.now(clock));
+		occurrences.place(item.getId(), date, OccurrenceStatus.DONE.name(), doneById != null ? doneById : userId,
+				Instant.now(clock));
 		log.info("User {} marked backlog item {} done", userId, item.getId());
 	}
 

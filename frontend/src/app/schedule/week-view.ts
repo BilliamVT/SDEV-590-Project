@@ -118,6 +118,9 @@ export class WeekView {
   /** The day the Assign sheet is open for, and who's picked: a member's id, or null for Anyone (BILLIAMVT-64) */
   protected readonly choosingAssign = signal<number | null>(null);
   protected readonly assignChoice = signal<number | null>(null);
+  /** The day the Done by sheet is open for, and who's picked (BILLIAMVT-75) */
+  protected readonly choosingDoneBy = signal<number | null>(null);
+  protected readonly doneByChoice = signal<number | null>(null);
   /** Who a day can be assigned to */
   protected readonly members = this.households.members;
   protected readonly firstName = firstName;
@@ -638,6 +641,83 @@ export class WeekView {
           });
       },
     };
+  }
+
+  /** The household's members with me first, for Done by (BILLIAMVT-75) */
+  protected readonly membersMeFirst = computed(() => {
+    const me = this.myId();
+    return [...(this.members() ?? [])].sort((a, b) => Number(b.id === me) - Number(a.id === me));
+  });
+
+  protected readonly pendingDoneBy = computed(
+    () => this.schedule()?.occurrences.find((o) => o.id === this.choosingDoneBy()) ?? null,
+  );
+
+  protected readonly doneByMessage = computed(() => {
+    const occurrence = this.pendingDoneBy();
+    return occurrence ? `Who did ${occurrence.taskName} on ${dayLabel(occurrence.date)}?` : '';
+  });
+
+  /** Done by… in the ⋯ menu (BILLIAMVT-75): marks the day done by the member picked, me by default. */
+  protected startDoneBy(occurrence: ScheduledOccurrence): void {
+    this.menuOpen.set(null);
+    this.notice.set(null);
+    this.itemErrors.update((errors) => removeError(errors, occurrence.id));
+    this.doneByChoice.set(this.myId());
+    this.choosingDoneBy.set(occurrence.id);
+  }
+
+  protected confirmDoneBy(): void {
+    const occurrence = this.pendingDoneBy();
+    const by = this.doneByChoice();
+    if (!occurrence || by === null) {
+      return;
+    }
+    const id = occurrence.id;
+    this.saving.update((ids) => new Set(ids).add(id));
+    this.itemErrors.update((errors) => removeError(errors, id));
+    this.schedules.changeStatus(id, 'DONE', by).subscribe({
+      next: (updated) => {
+        this.saving.update((ids) => removeId(ids, id));
+        this.choosingDoneBy.set(null);
+        // Already done by someone else on another phone: nothing changed, so say so
+        if (updated.status === 'DONE' && updated.completedById !== by) {
+          this.refreshAfterStale(changedMessage(updated, this.myId()));
+          return;
+        }
+        this.schedule.update(
+          (schedule) => schedule && { ...schedule, occurrences: schedule.occurrences.map((o) => (o.id === id ? updated : o)) },
+        );
+        this.changed.emit();
+        const who = updated.completedByName ? firstName(updated.completedByName) : 'them';
+        this.toast.show(`${updated.taskName} done by ${who}.`, {
+          label: 'Undo',
+          run: () => this.setStatus(updated, 'PENDING'),
+        });
+        if (updated.afterDone) {
+          this.load();
+        }
+        this.focusMore(id);
+      },
+      error: (err: unknown) => {
+        if (isStale(err)) {
+          this.choosingDoneBy.set(null);
+          this.failed(occurrence, err);
+        } else {
+          this.saving.update((ids) => removeId(ids, id));
+          this.itemErrors.update((errors) => new Map(errors).set(id, errorMessage(err)));
+        }
+      },
+    });
+  }
+
+  protected cancelDoneBy(): void {
+    const id = this.choosingDoneBy();
+    this.choosingDoneBy.set(null);
+    if (id !== null) {
+      this.itemErrors.update((errors) => removeError(errors, id));
+      this.focusMore(id);
+    }
   }
 
   /** The assign sheet was cancelled: focus goes back to the row's ⋯ button. */

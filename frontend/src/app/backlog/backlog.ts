@@ -3,6 +3,7 @@ import { Component, ElementRef, computed, inject, output, signal } from '@angula
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable } from 'rxjs';
 
+import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { firstName } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
@@ -21,6 +22,8 @@ interface Picking {
   id: number;
   action: 'done' | 'schedule';
   date: string;
+  /** For done: who did it; null means me (BILLIAMVT-75) */
+  doneById: number | null;
 }
 
 /**
@@ -46,6 +49,7 @@ export class Backlog {
   private readonly toast = inject(Toast);
   private readonly backlog = inject(BacklogService);
   private readonly households = inject(HouseholdService);
+  private readonly auth = inject(AuthService);
 
   /** An item went onto a day, so the week view should reload. */
   readonly placed = output<void>();
@@ -161,7 +165,7 @@ export class Backlog {
   protected pick(item: BacklogItem, action: Picking['action']): void {
     this.confirmingDelete.set(null);
     this.menuOpen.set(null);
-    this.picking.set({ id: item.id, action, date: this.today() });
+    this.picking.set({ id: item.id, action, date: this.today(), doneById: null });
     this.notice.set(null);
     this.itemErrors.update((errors) => removeError(errors, item.id));
     // Straight to the day picker, which appeared under the row
@@ -170,6 +174,11 @@ export class Backlog {
 
   protected setDate(date: string): void {
     this.picking.update((picking) => picking && { ...picking, date });
+  }
+
+  /** Done by another member (BILLIAMVT-75); the select's empty value is me. */
+  protected setDoneBy(value: string): void {
+    this.picking.update((picking) => picking && { ...picking, doneById: value ? Number(value) : null });
   }
 
   protected cancel(): void {
@@ -190,10 +199,14 @@ export class Backlog {
       return;
     }
     const request =
-      picking.action === 'done' ? this.backlog.done(item.id, picking.date) : this.backlog.schedule(item.id, picking.date);
+      picking.action === 'done'
+        ? picking.doneById === null
+          ? this.backlog.done(item.id, picking.date)
+          : this.backlog.done(item.id, picking.date, picking.doneById)
+        : this.backlog.schedule(item.id, picking.date);
     const message =
       picking.action === 'done'
-        ? `Marked "${item.name}" done on ${dayLabel(picking.date)}.`
+        ? `Marked "${item.name}" done on ${dayLabel(picking.date)}${doneByName(this.members(), picking.doneById)}.`
         : `"${item.name}" is on ${dayLabel(picking.date)}.`;
     this.run(item, request, () => {
       this.picking.set(null);
@@ -202,6 +215,12 @@ export class Backlog {
       this.placed.emit();
       this.focusHeading();
     });
+  }
+
+  /** The other members, for Done by in the Mark done picker (BILLIAMVT-75) */
+  protected othersThanMe(): { id: number; displayName: string }[] {
+    const me = this.auth.user()?.id;
+    return (this.members() ?? []).filter((m) => m.id !== me);
   }
 
   /** The assignee's first name (BILLIAMVT-64); null for Anyone, or while members are loading */
@@ -381,4 +400,10 @@ function removeError(errors: ReadonlyMap<number, string>, id: number): Map<numbe
   const copy = new Map(errors);
   copy.delete(id);
   return copy;
+}
+
+/** ", by Sam" when someone else did it (BILLIAMVT-75) */
+function doneByName(members: readonly { id: number; displayName: string }[] | null, id: number | null): string {
+  const member = id === null ? undefined : members?.find((m) => m.id === id);
+  return member ? `, by ${firstName(member.displayName)}` : '';
 }

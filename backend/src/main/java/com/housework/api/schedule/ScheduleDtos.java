@@ -53,7 +53,9 @@ public final class ScheduleDtos {
 	}
 
 	/** PUT /api/occurrences/{id}/status: DONE, SKIPPED, or PENDING to undo (BILLIAMVT-25). */
-	public record StatusRequest(@NotNull OccurrenceStatus status) {
+	public record StatusRequest(@NotNull OccurrenceStatus status,
+			/** With DONE: the household member who did it, if not the caller (BILLIAMVT-75) */
+			Long doneById) {
 	}
 
 	/** PUT /api/occurrences/{id}/date: the day to move it to (BILLIAMVT-27). */

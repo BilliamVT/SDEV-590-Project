@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 
+import { AuthService } from '../auth/auth.service';
 import { HouseholdService } from '../household/household.service';
 import { toIsoDate } from '../schedule/dates';
 import { Backlog } from './backlog';
@@ -57,6 +58,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
       imports: [Backlog],
       providers: [
         { provide: BacklogService, useValue: backlog },
+        { provide: AuthService, useValue: { user: signal({ id: 1, email: 'pat@example.com', displayName: 'Pat Lee' }) } },
         // The household's today; the device's by default
         {
           provide: HouseholdService,
@@ -162,6 +164,21 @@ describe('Backlog (BILLIAMVT-23)', () => {
     expect(rows[0].querySelector('.task-color-dot')?.getAttribute('data-color')).toBe('PURPLE');
     expect(rows[0].querySelector('.name')?.textContent?.trim()).toBe('Purple: Hang shelves');
     expect(rows[1].querySelector('.task-color-dot')).toBeNull();
+  });
+
+  it('marks an item done by someone else from the Mark done picker (BILLIAMVT-75)', async () => {
+    const { backlog, element, click, fixture } = await render();
+    await click('More for Hang shelves');
+    await click('Mark done: Hang shelves');
+    const select = element.querySelector<HTMLSelectElement>('#backlog-done-by-1')!;
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['Me', 'Sam Ray']);
+    select.value = '2';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    await click('Mark done');
+
+    expect(backlog.done).toHaveBeenCalledWith(1, '2026-11-11', 2);
+    expect(TestBed.inject(Toast).message()).toBe('Marked "Hang shelves" done on Wednesday, Nov 11, by Sam.');
   });
 
   it('lists the items in the order added, with minutes', async () => {

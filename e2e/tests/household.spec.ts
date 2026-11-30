@@ -128,6 +128,37 @@ test('Mine shows only my days and Anyone\'s, and is remembered (BILLIAMVT-66)', 
   await sam.context().close();
 });
 
+test('a day can be marked done by another member, and a backlog item too (BILLIAMVT-75)', async ({ page, browser }) => {
+  const sam = await patAndSam(page, browser);
+  await page.getByRole('link', { name: 'Housework Scheduler' }).click();
+  await addTask(page, 'Vacuum', 'Every day');
+
+  // Pat checks off what Sam did
+  await openMenu(today(page), 'Vacuum');
+  await page.getByRole('button', { name: 'Done by: Vacuum' }).click();
+  await expect(confirmSheet(page).getByRole('radio', { name: 'Pat' })).toBeChecked();
+  await confirmSheet(page).getByRole('radio', { name: 'Sam' }).check();
+  await confirmSheet(page).getByRole('button', { name: 'Mark done' }).click();
+  await expect(page.locator('.toast')).toContainText('Vacuum done by Sam.');
+  await expect(today(page).getByText('Done by Sam')).toBeVisible();
+  await sam.reload();
+  await expect(today(sam).getByText('Done by Sam')).toBeVisible();
+
+  // Undo: not done again
+  await page.locator('.toast').getByRole('button', { name: /^Undo/ }).click();
+  await expect(today(page).getByRole('button', { name: /^Mark Vacuum done/ })).toBeVisible();
+
+  // A backlog item done yesterday, by Sam
+  await addBacklogItem(page, 'Hang shelves');
+  await openMenu(backlog(page), 'Hang shelves');
+  await backlog(page).getByRole('button', { name: 'Mark done: Hang shelves' }).click();
+  await backlog(page).getByLabel('Done by').selectOption({ label: 'Sam' });
+  await backlog(page).getByRole('button', { name: 'Mark done' }).click();
+  await expect(page.locator('.toast')).toContainText('done on');
+  await expect(page.locator('.toast')).toContainText(', by Sam.');
+  await sam.context().close();
+});
+
 /**
  * Two phones on the same week (BILLIAMVT-55, decision record 0007): coming back to the app shows
  * what changed, and acting on something that already changed reloads the week and says so,

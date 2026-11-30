@@ -454,7 +454,7 @@ describe('WeekView', () => {
       expect(element.querySelector('.menu')).toBeNull();
       await click('More for Dishes on Wednesday, Nov 11');
       // Move too, since BILLIAMVT-56
-      expect(menu()).toEqual(['Move', 'Assign', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Skip', 'Delete']);
       // Only one menu at a time
       await click('More for Vacuum on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
@@ -526,6 +526,7 @@ describe('WeekView', () => {
       expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual([
         'Move',
         'Assign',
+        'Done by…',
         'Back to backlog',
         'Delete',
       ]);
@@ -747,6 +748,65 @@ describe('WeekView', () => {
       await click('Mark Vacuum done, Wednesday, Nov 11');
 
       expect(schedules.between.mock.calls.length).toBe(loads);
+    });
+  });
+
+  describe('Done by… (BILLIAMVT-75)', () => {
+    const doneBySheet = (element: HTMLElement) => element.querySelectorAll<HTMLDialogElement>('dialog.sheet')[3];
+
+    it('asks who did it, me first and chosen, marks it done by the one picked, and offers Undo', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      const { schedules, element, click, fixture } = await render(
+        (from, to) => of(schedule(from, to, [vacuum])),
+        (id, status) =>
+          of(status === 'DONE' ? { ...vacuum, status, completedById: 2, completedByName: 'Sam Ray' } : { ...vacuum, status }),
+      );
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Done by: Vacuum');
+      expect(doneBySheet(element).hasAttribute('open')).toBe(true);
+      expect(doneBySheet(element).textContent).toContain('Who did Vacuum on Wednesday, Nov 11?');
+      const choices = [...doneBySheet(element).querySelectorAll('.choice')];
+      expect(choices.map((c) => c.textContent?.trim())).toEqual(['Pat Lee', 'Sam Ray']);
+      expect(choices[0].querySelector('input')!.checked).toBe(true);
+
+      choices[1].querySelector('input')!.click();
+      await fixture.whenStable();
+      [...doneBySheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Mark done')!.click();
+      await fixture.whenStable();
+
+      expect(schedules.changeStatus).toHaveBeenCalledWith(1, 'DONE', 2);
+      expect(element.querySelector('.occurrence .meta')?.textContent).toContain('Done by Sam');
+      const toast = TestBed.inject(Toast);
+      expect(toast.message()).toBe('Vacuum done by Sam.');
+      toast.act();
+      await fixture.whenStable();
+      expect(schedules.changeStatus).toHaveBeenLastCalledWith(1, 'PENDING');
+    });
+
+    it('reloads with a notice when it was already done by someone else', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      const { element, click, fixture } = await render(
+        (from, to) => of(schedule(from, to, [vacuum])),
+        () => of({ ...vacuum, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+      );
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Done by: Vacuum');
+      const choices = [...doneBySheet(element).querySelectorAll('.choice')];
+      choices[1].querySelector('input')!.click();
+      await fixture.whenStable();
+      [...doneBySheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Mark done')!.click();
+      await fixture.whenStable();
+
+      expect(element.querySelector('.notice[role="status"]')).not.toBeNull();
+    });
+
+    it('is only offered when someone else is in the household', async () => {
+      const { element, click, fixture } = await render((from, to) => of(schedule(from, to, [occurrence(1, 'Vacuum', '2026-11-11')])));
+      TestBed.inject(HouseholdService).members.set([MEMBERS[0]]);
+      await fixture.whenStable();
+      await click('More for Vacuum on Wednesday, Nov 11');
+      expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).not.toContain('Done by…');
     });
   });
 
@@ -1075,11 +1135,11 @@ describe('WeekView', () => {
       const menu = () => [...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim());
 
       await click('More for Vacuum on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Skip', 'Delete']);
       await click('More for Dishes on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
       await click('More for Hang shelves on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Back to backlog', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Back to backlog', 'Delete']);
     });
 
     it('asks for a day, from today to the viewing limit, starting on the day it is on', async () => {
