@@ -9,6 +9,7 @@ import { HealthService } from '../health/health.service';
 import { Household } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { Settings } from './settings';
+import { Toast } from '../shared/toast';
 
 const household = (memberCount: number): Household => ({
   id: 1,
@@ -23,11 +24,18 @@ describe('Settings', () => {
     current: Household | null,
     deleteAccount: () => Observable<void> = () => of(undefined),
     update: (changes: { name: string }) => Observable<Household> = (changes) => of({ ...household(1), ...changes }),
+    changePassword: (current: string, next: string) => Observable<void> = () => of(undefined),
   ) {
     const households = { load: () => of(current), update: vi.fn(update) };
+    const user = signal({ id: 2, email: 'bill@example.com', displayName: 'Bill' });
     const auth = {
-      user: signal({ id: 2, email: 'bill@example.com', displayName: 'Bill' }),
+      user,
       deleteAccount: vi.fn(deleteAccount),
+      rename: vi.fn((displayName: string) => {
+        user.set({ ...user(), displayName });
+        return of(user());
+      }),
+      changePassword: vi.fn(changePassword),
     };
     await TestBed.configureTestingModule({
       imports: [Settings],
@@ -57,7 +65,17 @@ describe('Settings', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
-    return { auth, households, router, element, click, typePassword, typeName };
+    const type = async (id: string, value: string) => {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const submit = async (formSelector: string) => {
+      element.querySelector(formSelector)!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+    };
+    return { auth, households, router, element, fixture, click, typePassword, typeName, type, submit };
   }
 
   it('has a way back to the week at the top (BILLIAMVT-69)', async () => {
@@ -65,6 +83,66 @@ describe('Settings', () => {
     const link = element.querySelector<HTMLAnchorElement>('h2 + .actions a')!;
     expect(link.textContent?.trim()).toBe('Back to the week');
     expect(link.getAttribute('href')).toBe('/');
+  });
+
+  describe('my name and password (BILLIAMVT-68)', () => {
+    it('edits my name, saves it, says so, and reloads the household', async () => {
+      const { auth, households, element, click, type, submit } = await render(household(1));
+      const loads = vi.spyOn(households, 'load');
+
+      await click('Edit name');
+      expect(element.querySelector<HTMLInputElement>('#account-name')?.value).toBe('Bill');
+      await type('account-name', '  Billy Hogan ');
+      await submit('form.rename');
+
+      expect(auth.rename).toHaveBeenCalledWith('Billy Hogan');
+      expect(element.querySelector('[aria-labelledby="account-title"] .setting .name')?.textContent).toContain('Billy Hogan');
+      expect(TestBed.inject(Toast).message()).toBe('Name saved: Billy Hogan.');
+      expect(loads).toHaveBeenCalled();
+    });
+
+    it('asks for a name, on the field', async () => {
+      const { auth, element, click, type, submit } = await render(household(1));
+      await click('Edit name');
+      await type('account-name', '   ');
+      await submit('form.rename');
+
+      expect(auth.rename).not.toHaveBeenCalled();
+      expect(element.querySelector('#account-name-error')?.textContent).toBe('Enter a name of up to 100 characters.');
+      expect(element.querySelector('#account-name')?.getAttribute('aria-describedby')).toBe('account-name-error');
+    });
+
+    it('changes the password with the current one, and says this phone stays signed in', async () => {
+      const { auth, element, click, type, submit } = await render(household(1));
+      await click('Change password');
+      await type('current-password', 'correct-horse');
+      await type('new-password', 'battery-staple');
+      await submit('form.password');
+
+      expect(auth.changePassword).toHaveBeenCalledWith('correct-horse', 'battery-staple');
+      expect(TestBed.inject(Toast).message()).toBe('Password changed. You are still signed in.');
+      expect(element.querySelector('form.password')).toBeNull();
+    });
+
+    it('checks the fields first, then says when the current password is wrong', async () => {
+      const { auth, element, click, type, submit } = await render(
+        household(1),
+        undefined,
+        undefined,
+        () => throwError(() => new HttpErrorResponse({ status: 403 })),
+      );
+      await click('Change password');
+      await type('new-password', 'short');
+      await submit('form.password');
+      expect(auth.changePassword).not.toHaveBeenCalled();
+      expect(element.querySelector('#current-password-error')?.textContent).toBe('Enter your current password.');
+      expect(element.querySelector('#new-password-error')?.textContent).toBe('Enter a new password of 8 to 72 characters.');
+
+      await type('current-password', 'wrong-one');
+      await type('new-password', 'battery-staple');
+      await submit('form.password');
+      expect(element.querySelector('#current-password-error')?.textContent).toBe('That password is incorrect.');
+    });
   });
 
   describe('household', () => {

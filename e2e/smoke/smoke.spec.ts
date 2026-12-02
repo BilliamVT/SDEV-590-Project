@@ -46,7 +46,7 @@ test('a member can log in, see their week and household, and log out', async ({ 
 
   // Settings: the account's household
   await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Settings' }).click();
-  await expect(page.locator('.setting .name')).toHaveText(household);
+  await expect(page.getByRole('region', { name: 'Household' }).locator('.setting .name')).toHaveText(household);
 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();

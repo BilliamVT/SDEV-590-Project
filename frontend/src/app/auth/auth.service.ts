@@ -38,6 +38,25 @@ export class AuthService {
       .pipe(tap((response) => this.start(response)));
   }
 
+  /** Changes my name (BILLIAMVT-68); the session keeps the new one, so it shows at once. */
+  rename(displayName: string): Observable<User> {
+    return this.http.put<User>(`${environment.apiUrl}/api/me`, { displayName }).pipe(
+      tap((user) => {
+        const session = this.session();
+        if (session) {
+          const updated = { ...session, user };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+          this.session.set(updated);
+        }
+      }),
+    );
+  }
+
+  /** Changes my password; the current one confirms it's me. This phone stays signed in (BILLIAMVT-68). */
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.put<void>(`${environment.apiUrl}/api/me/password`, { currentPassword, newPassword });
+  }
+
   /** Permanently deletes the account (the password confirms it), then ends the session. */
   deleteAccount(password: string): Observable<void> {
     return this.http

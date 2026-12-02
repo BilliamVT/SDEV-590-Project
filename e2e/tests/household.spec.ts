@@ -230,10 +230,10 @@ test('a member renames the household for everyone', async ({ page, browser }) =>
   await expect(name).toHaveValue('Maple Street');
   await name.fill('The Burrow');
   await sam.getByRole('button', { name: 'Save' }).click();
-  await expect(sam.locator('.setting .name')).toHaveText('The Burrow');
+  await expect(sam.getByRole('region', { name: 'Household' }).locator('.setting .name')).toHaveText('The Burrow');
 
   await page.reload();
-  await expect(page.locator('.setting .name')).toHaveText('The Burrow');
+  await expect(page.getByRole('region', { name: 'Household' }).locator('.setting .name')).toHaveText('The Burrow');
   await sam.context().close();
 });
 

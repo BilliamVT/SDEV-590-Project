@@ -49,6 +49,11 @@ export class HouseholdCard {
     this.load();
   }
 
+  /** Loads the household again, e.g. after I change my name in Settings (BILLIAMVT-68). */
+  reload(): void {
+    this.load();
+  }
+
   /** Also the Try again button when loading failed (BILLIAMVT-53). */
   protected load(): void {
     this.error.set(null);
