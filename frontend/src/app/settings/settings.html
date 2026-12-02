@@ -40,12 +40,81 @@
 <section class="card" aria-labelledby="account-title">
   <h3 id="account-title">Account</h3>
   @if (auth.user(); as user) {
+    <!-- My name, as the household sees it (BILLIAMVT-68) -->
+    @if (editingName()) {
+      <form class="rename" [formGroup]="nameForm" (ngSubmit)="saveMyName()" novalidate>
+        <div class="field">
+          <label for="account-name">Your name</label>
+          <input
+            id="account-name"
+            type="text"
+            formControlName="displayName"
+            autocomplete="name"
+            [attr.aria-invalid]="nameError() ? true : null"
+            [attr.aria-describedby]="nameError() ? 'account-name-error' : null"
+          />
+        </div>
+        @if (nameError()) {
+          <p class="field-error" id="account-name-error" role="alert">{{ nameError() }}</p>
+        }
+        <p class="actions">
+          <button type="submit" class="primary" [disabled]="savingName()">{{ savingName() ? 'Saving…' : 'Save' }}</button>
+          <button type="button" (click)="cancelName()" [disabled]="savingName()">Cancel</button>
+        </p>
+      </form>
+    } @else {
+      <p class="actions setting">
+        <span class="name">{{ user.displayName }}</span>
+        <button type="button" (click)="startName(user.displayName)">Edit name</button>
+      </p>
+    }
     <dl>
-      <dt>Name</dt>
-      <dd>{{ user.displayName }}</dd>
       <dt>Email</dt>
       <dd>{{ user.email }}</dd>
     </dl>
+
+    <!-- A new password, confirmed with the current one (BILLIAMVT-68) -->
+    @if (changingPassword()) {
+      <form class="password" [formGroup]="passwordForm" (ngSubmit)="savePassword()" novalidate>
+        <div class="field">
+          <label for="current-password">Current password</label>
+          <input
+            id="current-password"
+            type="password"
+            formControlName="currentPassword"
+            autocomplete="current-password"
+            [attr.aria-invalid]="currentPasswordError() ? true : null"
+            [attr.aria-describedby]="currentPasswordError() ? 'current-password-error' : null"
+          />
+        </div>
+        @if (currentPasswordError()) {
+          <p class="field-error" id="current-password-error" role="alert">{{ currentPasswordError() }}</p>
+        }
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input
+            id="new-password"
+            type="password"
+            formControlName="newPassword"
+            autocomplete="new-password"
+            aria-describedby="new-password-hint"
+            [attr.aria-invalid]="newPasswordError() ? true : null"
+          />
+          <p class="hint" id="new-password-hint">At least 8 characters.</p>
+        </div>
+        @if (newPasswordError()) {
+          <p class="field-error" id="new-password-error" role="alert">{{ newPasswordError() }}</p>
+        }
+        <p class="actions">
+          <button type="submit" class="primary" [disabled]="savingPassword()">{{ savingPassword() ? 'Saving…' : 'Change password' }}</button>
+          <button type="button" (click)="cancelPassword()" [disabled]="savingPassword()">Cancel</button>
+        </p>
+      </form>
+    } @else {
+      <p class="actions">
+        <button type="button" (click)="startPassword()">Change password</button>
+      </p>
+    }
   }
 
   <div class="danger">

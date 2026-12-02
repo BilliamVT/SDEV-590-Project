@@ -65,6 +65,16 @@ public class AppUser {
 	}
 
 	/** Sets or changes the user's household (BILLIAMVT-37). */
+	/** A new name, as shown to the household (BILLIAMVT-68); the caller has stripped it. */
+	public void rename(String displayName) {
+		this.displayName = displayName;
+	}
+
+	/** A new password's hash (BILLIAMVT-68). */
+	public void changePassword(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
+
 	public void moveToHousehold(Long householdId) {
 		this.householdId = householdId;
 	}

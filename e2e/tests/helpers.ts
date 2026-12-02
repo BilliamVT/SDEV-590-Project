@@ -100,7 +100,7 @@ export async function openSettings(page: Page): Promise<void> {
 /** Checks the household's name and members in Settings. Leaves the page on Settings. */
 export async function expectHousehold(page: Page, name: string, members?: string[]): Promise<void> {
   await openSettings(page);
-  await expect(page.locator('.setting .name')).toHaveText(name);
+  await expect(page.getByRole('region', { name: 'Household' }).locator('.setting .name')).toHaveText(name);
   if (members) {
     await expect(page.locator('.members li')).toHaveText(members);
   }

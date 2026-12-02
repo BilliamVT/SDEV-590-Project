@@ -109,3 +109,38 @@ test('login and registration say what went wrong', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('already');
   await expect(page).toHaveURL(/\/register$/);
 });
+
+test('changing my name and password (BILLIAMVT-68)', async ({ page }) => {
+  const email = await register(page, 'Pat');
+  await createHousehold(page, 'Maple Street');
+  await openSettings(page);
+  const account = page.getByRole('region', { name: 'Account' });
+
+  // A new name shows at once, here and on the week, and in the household's members
+  await account.getByRole('button', { name: 'Edit name' }).click();
+  await account.getByLabel('Your name').fill('Patricia');
+  await account.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.toast')).toContainText('Name saved: Patricia.');
+  await expect(page.getByRole('region', { name: 'Household' }).getByText('Patricia')).toBeVisible();
+
+  // A wrong current password changes nothing
+  await account.getByRole('button', { name: 'Change password' }).click();
+  await account.getByLabel('Current password').fill('not-my-password');
+  await account.getByLabel('New password').fill('a-new-password-1');
+  await account.getByRole('button', { name: 'Change password' }).click();
+  await expect(account.getByText('That password is incorrect.')).toBeVisible();
+
+  // The right one: still signed in, and the new password logs in from now on
+  await account.getByLabel('Current password').fill(PASSWORD);
+  await account.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.locator('.toast')).toContainText('Password changed. You are still signed in.');
+  await page.getByRole('link', { name: 'Back to the week' }).click();
+  await expect(page.getByText('Welcome, Patricia.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await formReady(page.getByLabel('Email'));
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('a-new-password-1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText('Welcome, Patricia.')).toBeVisible();
+});

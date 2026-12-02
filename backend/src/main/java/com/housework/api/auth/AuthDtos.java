@@ -24,6 +24,18 @@ public final class AuthDtos {
 	public record LoginRequest(@NotBlank String email, @NotBlank String password) {
 	}
 
+	/** PUT /api/me: the name shown to the household, with the same rules as registration (BILLIAMVT-68). */
+	public record UpdateAccountRequest(@NotBlank @Size(max = 100) String displayName) {
+	}
+
+	/**
+	 * PUT /api/me/password: the current password confirms it's you; the new one follows
+	 * registration's rules (BILLIAMVT-68).
+	 */
+	public record ChangePasswordRequest(@NotBlank String currentPassword,
+			@NotBlank @Size(min = 8, max = 72) String newPassword) {
+	}
+
 	/** The password confirms a permanent action. */
 	public record DeleteAccountRequest(@NotBlank String password) {
 	}

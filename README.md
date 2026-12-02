@@ -74,6 +74,8 @@ Create an account from the app's **Create an account** page; registering also lo
 
 The `local` profile includes a development-only signing secret, so no setup is needed locally.
 
+**Changing my name and password** (BILLIAMVT-68): Settings → Account has **Edit name** (the name the household sees, with registration's rules: required, up to 100 characters; `PUT /api/me` with `{"displayName": "…"}`) and **Change password** (the current password, then a new one of 8 to 72 characters; `PUT /api/me/password` with `currentPassword` and `newPassword`; 403 if the current one is wrong, and nothing changes). Errors show on their field. After a password change this phone stays signed in, and so does any other phone until its token expires, since tokens aren't tied to the password ([decision 0004](docs/decisions/0004-authentication.md)). Changing the email isn't offered, since it's the sign-in identity.
+
 ### Households
 
 Everyone belongs to one household, which shares a schedule ([decision 0005](docs/decisions/0005-household-data-access.md)):

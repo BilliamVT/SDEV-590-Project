@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -8,10 +9,13 @@ import { ServerStatus } from '../health/server-status';
 import { Household } from '../household/household.models';
 import { HouseholdCard } from '../household/household-card';
 import { HouseholdService } from '../household/household.service';
+import { focusLater } from '../shared/focus';
+import { Toast } from '../shared/toast';
 
 /**
  * Household settings (BILLIAMVT-46: rename; BILLIAMVT-49: members, invite code, joining), the
- * user's account, including deleting it (BILLIAMVT-41), and the server status.
+ * user's account, including changing the name and password (BILLIAMVT-68) and deleting it
+ * (BILLIAMVT-41), and the server status.
  */
 @Component({
   selector: 'app-settings',
@@ -20,10 +24,13 @@ import { HouseholdService } from '../household/household.service';
   styleUrl: './settings.scss',
 })
 export class Settings {
+  private readonly host = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly router = inject(Router);
   private readonly households = inject(HouseholdService);
   private readonly formBuilder = inject(FormBuilder).nonNullable;
   protected readonly auth = inject(AuthService);
+  /** The household card, to reload its members after I change my name (BILLIAMVT-68) */
+  private readonly householdCard = viewChild(HouseholdCard);
 
   /** Null while loading, or if the user has no household. */
   protected readonly household = signal<Household | null>(null);
@@ -32,6 +39,26 @@ export class Settings {
   protected readonly saving = signal(false);
   protected readonly renameError = signal<string | null>(null);
   protected readonly renameForm = this.formBuilder.group({ name: ['', [Validators.required, Validators.maxLength(100)]] });
+
+  private readonly toast = inject(Toast);
+
+  /** Editing my name (BILLIAMVT-68), with registration's rules */
+  protected readonly editingName = signal(false);
+  protected readonly savingName = signal(false);
+  protected readonly nameError = signal<string | null>(null);
+  protected readonly nameForm = this.formBuilder.group({
+    displayName: ['', [Validators.required, Validators.maxLength(100)]],
+  });
+
+  /** Changing my password (BILLIAMVT-68): the current one, then a new one of 8 to 72 characters */
+  protected readonly changingPassword = signal(false);
+  protected readonly savingPassword = signal(false);
+  protected readonly currentPasswordError = signal<string | null>(null);
+  protected readonly newPasswordError = signal<string | null>(null);
+  protected readonly passwordForm = this.formBuilder.group({
+    currentPassword: ['', Validators.required],
+    newPassword: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72)]],
+  });
 
   /** Deleting takes two steps: open the confirmation, then confirm with the password. */
   protected readonly confirming = signal(false);
@@ -82,6 +109,87 @@ export class Settings {
       error: (err: unknown) => {
         this.renameError.set(errorMessage(err));
         this.saving.set(false);
+      },
+    });
+  }
+
+  protected startName(current: string): void {
+    this.nameForm.setValue({ displayName: current });
+    this.nameError.set(null);
+    this.editingName.set(true);
+    focusLater(this.host, '#account-name');
+  }
+
+  protected cancelName(): void {
+    this.editingName.set(false);
+    this.nameError.set(null);
+  }
+
+  protected saveMyName(): void {
+    const name = this.nameForm.controls.displayName.value.trim();
+    if (!name || name.length > 100) {
+      this.nameError.set('Enter a name of up to 100 characters.');
+      focusLater(this.host, '#account-name');
+      return;
+    }
+    this.savingName.set(true);
+    this.nameError.set(null);
+    this.auth.rename(name).subscribe({
+      next: (user) => {
+        this.savingName.set(false);
+        this.editingName.set(false);
+        this.toast.show(`Name saved: ${user.displayName}.`);
+        // The household's members list (and the week's names) use the new name too
+        this.reloadHousehold();
+        this.householdCard()?.reload();
+      },
+      error: (err: unknown) => {
+        this.nameError.set(errorMessage(err));
+        this.savingName.set(false);
+      },
+    });
+  }
+
+  protected startPassword(): void {
+    this.passwordForm.reset();
+    this.currentPasswordError.set(null);
+    this.newPasswordError.set(null);
+    this.changingPassword.set(true);
+    focusLater(this.host, '#current-password');
+  }
+
+  protected cancelPassword(): void {
+    this.changingPassword.set(false);
+    this.passwordForm.reset();
+    this.currentPasswordError.set(null);
+    this.newPasswordError.set(null);
+  }
+
+  protected savePassword(): void {
+    const { currentPassword, newPassword } = this.passwordForm.getRawValue();
+    this.currentPasswordError.set(currentPassword ? null : 'Enter your current password.');
+    this.newPasswordError.set(
+      newPassword.length >= 8 && newPassword.length <= 72 ? null : 'Enter a new password of 8 to 72 characters.',
+    );
+    if (this.currentPasswordError() || this.newPasswordError()) {
+      focusLater(this.host, this.currentPasswordError() ? '#current-password' : '#new-password');
+      return;
+    }
+    this.savingPassword.set(true);
+    this.auth.changePassword(currentPassword, newPassword).subscribe({
+      next: () => {
+        this.savingPassword.set(false);
+        this.changingPassword.set(false);
+        this.passwordForm.reset();
+        this.toast.show('Password changed. You are still signed in.');
+      },
+      error: (err: unknown) => {
+        this.savingPassword.set(false);
+        // A wrong current password is the likely one; say so on that field
+        this.currentPasswordError.set(
+          err instanceof HttpErrorResponse && err.status === 403 ? 'That password is incorrect.' : errorMessage(err),
+        );
+        focusLater(this.host, '#current-password');
       },
     });
   }

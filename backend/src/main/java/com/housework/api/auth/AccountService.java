@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.housework.api.household.HouseholdService;
 import com.housework.api.user.AppUser;
 import com.housework.api.user.AppUserRepository;
+import com.housework.api.auth.AuthDtos.UserResponse;
 
 /** The logged-in user's own account (BILLIAMVT-41). Logs by user ID only. */
 @Service
@@ -26,6 +27,31 @@ public class AccountService {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.households = households;
+	}
+
+	/** Changes the name shown to the household (BILLIAMVT-68); others see it on their next load. */
+	@Transactional
+	public UserResponse rename(long userId, String displayName) {
+		AppUser user = users.findById(userId).orElseThrow();
+		user.rename(displayName.strip());
+		log.info("User {} changed their name", userId);
+		return UserResponse.from(user);
+	}
+
+	/**
+	 * Changes the password after checking the current one (BILLIAMVT-68). The session goes on:
+	 * tokens aren't tied to the password (decision record 0004), so this phone and any other
+	 * signed in stay signed in until their tokens expire.
+	 */
+	@Transactional
+	public void changePassword(long userId, String currentPassword, String newPassword) {
+		AppUser user = users.findById(userId).orElseThrow();
+		if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			log.warn("Password change rejected for user {}: incorrect password", userId);
+			throw new IncorrectPasswordException();
+		}
+		user.changePassword(passwordEncoder.encode(newPassword));
+		log.info("User {} changed their password", userId);
 	}
 
 	/**
