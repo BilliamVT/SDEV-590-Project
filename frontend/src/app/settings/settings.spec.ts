@@ -13,7 +13,7 @@ import { Toast } from '../shared/toast';
 
 const household = (memberCount: number): Household => ({
   id: 1,
-  name: '433 Flynn Ave',
+  name: '123 Example Street',
   timeZone: 'America/New_York',
   inviteCode: 'K7QM3XRP',
   members: Array.from({ length: memberCount }, (_, i) => ({ id: i + 1, displayName: `Member ${i + 1}` })),
@@ -148,20 +148,20 @@ describe('Settings', () => {
   describe('household', () => {
     it('shows the household name', async () => {
       const { element } = await render(household(2));
-      expect(element.textContent).toContain('433 Flynn Ave');
+      expect(element.textContent).toContain('123 Example Street');
     });
 
     it('renames the household', async () => {
       const { element, households, click, typeName } = await render(household(2));
       await click('Rename');
-      expect(element.querySelector<HTMLInputElement>('#household-name')?.value).toBe('433 Flynn Ave');
+      expect(element.querySelector<HTMLInputElement>('#household-name')?.value).toBe('123 Example Street');
 
-      typeName('  The Flynn House  ');
+      typeName('  The Example House  ');
       await click('Save');
 
-      expect(households.update).toHaveBeenCalledWith({ name: 'The Flynn House' });
+      expect(households.update).toHaveBeenCalledWith({ name: 'The Example House' });
       expect(element.querySelector('#household-name')).toBeNull();
-      expect(element.textContent).toContain('The Flynn House');
+      expect(element.textContent).toContain('The Example House');
     });
 
     it('cancelling keeps the old name', async () => {
@@ -171,7 +171,7 @@ describe('Settings', () => {
       await click('Cancel');
 
       expect(households.update).not.toHaveBeenCalled();
-      expect(element.textContent).toContain('433 Flynn Ave');
+      expect(element.textContent).toContain('123 Example Street');
     });
 
     it('asks for a name, and cancelling clears the message', async () => {
@@ -223,13 +223,13 @@ describe('Settings', () => {
   it('warns that the household goes too when the user is its only member', async () => {
     const { element, click } = await render(household(1));
     await click('Delete my account');
-    expect(element.textContent).toContain('433 Flynn Ave, so it and all its tasks will be deleted too');
+    expect(element.textContent).toContain('123 Example Street, so it and all its tasks will be deleted too');
   });
 
   it('explains that other members keep the household', async () => {
     const { element, click } = await render(household(2));
     await click('Delete my account');
-    expect(element.textContent).toContain("You'll be removed from 433 Flynn Ave");
+    expect(element.textContent).toContain("You'll be removed from 123 Example Street");
     expect(element.textContent).toContain('keep its tasks and history');
   });
 

@@ -170,11 +170,11 @@ class HouseholdTests {
 		String blair = register("blair@example.com", "Blair");
 		join(blair, text(get(alex), "$.inviteCode"));
 
-		MvcTestResult renamed = rename(blair, "  433 Flynn Ave  ");
+		MvcTestResult renamed = rename(blair, "  123 Example Street  ");
 
 		assertThat(renamed).hasStatusOk();
-		assertThat(text(renamed, "$.name")).isEqualTo("433 Flynn Ave");
-		assertThat(text(get(alex), "$.name")).isEqualTo("433 Flynn Ave");
+		assertThat(text(renamed, "$.name")).isEqualTo("123 Example Street");
+		assertThat(text(get(alex), "$.name")).isEqualTo("123 Example Street");
 	}
 
 	@Test
