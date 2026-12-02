@@ -63,10 +63,10 @@ describe('HouseholdService', () => {
   });
 
   it('renames the household', () => {
-    service.update({ name: 'The Flynn House' }).subscribe();
+    service.update({ name: 'The Example House' }).subscribe();
 
     const request = http.expectOne({ method: 'PATCH', url });
-    expect(request.request.body).toEqual({ name: 'The Flynn House' });
+    expect(request.request.body).toEqual({ name: 'The Example House' });
     request.flush(household);
   });
 
