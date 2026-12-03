@@ -79,7 +79,7 @@ class AssignTests {
 
 		// Editing the task (assignee and schedule) rebuilds its days; the assigned one stays
 		edit(pat.token(), taskId, "{\"name\": \"Dishes\", \"frequency\": \"EVERY_N_DAYS\", \"interval\": 2, "
-				+ "\"startsOn\": \"%s\", \"assigneeId\": null}".formatted(today));
+				+ "\"startsOn\": \"%s\", \"assigneeIds\": []}".formatted(today));
 
 		Map<Long, Object> assignees = assigneesByOccurrence(schedule(pat.token(), today, today.plusDays(2)));
 		assertThat(assignees.get(tomorrow)).isEqualTo((int) sam.id());
@@ -124,7 +124,7 @@ class AssignTests {
 		assertThat(JsonPath.<Boolean>read(body(cleared), "$.assignmentSet")).isFalse();
 
 		// It follows the task again: reassigning the task now reaches this day too
-		edit(pat.token(), taskId, "{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeId\": %d}".formatted(sam.id()));
+		edit(pat.token(), taskId, "{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeIds\": [%d]}".formatted(sam.id()));
 		assertThat(assigneesByOccurrence(schedule(pat.token(), today, today.plusDays(1)))).hasSize(2)
 			.allSatisfy((day, assignee) -> assertThat(assignee).isEqualTo((int) sam.id()));
 	}
@@ -147,7 +147,7 @@ class AssignTests {
 		Member pat = register("pat@example.com", "Pat");
 
 		MvcTestResult added = post(pat.token(), "/api/backlog",
-				"{\"name\": \"Vacuum\", \"date\": \"%s\", \"assigneeId\": %d}".formatted(today, pat.id()));
+				"{\"name\": \"Vacuum\", \"date\": \"%s\", \"assigneeIds\": [%d]}".formatted(today, pat.id()));
 
 		assertThat(added).hasStatus(201);
 		assertThat(number(schedule(pat.token(), today, today), "$.occurrences[0].assignees[0].id")).isEqualTo(pat.id());
@@ -193,7 +193,7 @@ class AssignTests {
 		assertThat(mvc.put()
 			.uri("/api/backlog/{id}/assignee", itemId)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"assigneeId\": null}")).hasStatus(401);
+			.content("{\"assigneeIds\": []}")).hasStatus(401);
 	}
 
 	private MvcTestResult assignItem(String token, long id, Long assigneeId) {
@@ -201,7 +201,7 @@ class AssignTests {
 			.uri("/api/backlog/{id}/assignee", id)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"assigneeId\": %s}".formatted(assigneeId))
+			.content("{\"assigneeIds\": %s}".formatted(ids(assigneeId)))
 			.exchange();
 		entityManager.flush();
 		entityManager.clear();
@@ -216,9 +216,9 @@ class AssignTests {
 		long id = occurrenceId(taskId, today);
 
 		assertThat(post(pat.token(), "/api/tasks",
-				"{\"name\": \"Mop\", \"frequency\": \"DAILY\", \"assigneeId\": %d}".formatted(blair.id())))
+				"{\"name\": \"Mop\", \"frequency\": \"DAILY\", \"assigneeIds\": [%d]}".formatted(blair.id())))
 			.hasStatus(400);
-		assertThat(post(pat.token(), "/api/backlog", "{\"name\": \"Mop\", \"assigneeId\": %d}".formatted(Long.MAX_VALUE)))
+		assertThat(post(pat.token(), "/api/backlog", "{\"name\": \"Mop\", \"assigneeIds\": [%d]}".formatted(Long.MAX_VALUE)))
 			.hasStatus(400);
 		assertThat(assign(pat.token(), id, blair.id())).hasStatus(400);
 		// Another household's day isn't found at all
@@ -226,7 +226,7 @@ class AssignTests {
 		assertThat(mvc.put()
 			.uri("/api/occurrences/{id}/assignee", id)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"assigneeId\": null}")).hasStatus(401);
+			.content("{\"assigneeIds\": []}")).hasStatus(401);
 	}
 
 	@Test
@@ -368,7 +368,7 @@ class AssignTests {
 			.uri("/api/occurrences/{id}/assignee", id)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"assigneeId\": %s}".formatted(assigneeId))
+			.content("{\"assigneeIds\": %s}".formatted(ids(assigneeId)))
 			.exchange();
 		entityManager.flush();
 		entityManager.clear();
@@ -407,7 +407,7 @@ class AssignTests {
 
 	private long createDailyTask(String token, Long assigneeId) {
 		MvcTestResult result = post(token, "/api/tasks",
-				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeId\": %s}".formatted(assigneeId));
+				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeIds\": %s}".formatted(ids(assigneeId)));
 		assertThat(result).hasStatus(201);
 		return ((Number) JsonPath.read(body(result), "$.id")).longValue();
 	}
@@ -470,6 +470,11 @@ class AssignTests {
 
 	private static String text(MvcTestResult result, String path) {
 		return JsonPath.read(body(result), path);
+	}
+
+	/** One member as a JSON list, or [] for Anyone. */
+	private static String ids(Long id) {
+		return id == null ? "[]" : "[" + id + "]";
 	}
 
 	private static String body(MvcTestResult result) {

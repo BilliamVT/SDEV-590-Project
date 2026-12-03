@@ -49,7 +49,7 @@ class DoneByTests {
 		long taskId = createDailyTask(pat.token(), null);
 		long id = occurrenceId(taskId, today);
 
-		MvcTestResult result = status(pat.token(), id, "{\"status\": \"DONE\", \"doneById\": %d}".formatted(sam.id()));
+		MvcTestResult result = status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [%d]}".formatted(sam.id()));
 
 		assertThat(result).hasStatusOk();
 		// Sam gets the credit; Pat is still who marked it
@@ -78,11 +78,11 @@ class DoneByTests {
 		long taskId = createDailyTask(pat.token(), null);
 		long id = occurrenceId(taskId, today);
 
-		assertThat(status(pat.token(), id, "{\"status\": \"DONE\", \"doneById\": %d}".formatted(blair.id())))
+		assertThat(status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [%d]}".formatted(blair.id())))
 			.hasStatus(400);
 		// Already done by Pat on another phone: marking it done by Sam changes nothing (the screen reloads)
 		changeStatus(pat.token(), id, "DONE");
-		MvcTestResult again = status(pat.token(), id, "{\"status\": \"DONE\", \"doneById\": %d}".formatted(sam.id()));
+		MvcTestResult again = status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [%d]}".formatted(sam.id()));
 		assertThat(number(again, "$.completedById")).isEqualTo(pat.id());
 		assertThat(JsonPath.<List<String>>read(body(again), "$.doneBy[*].displayName")).containsExactly("Pat");
 	}
@@ -94,7 +94,7 @@ class DoneByTests {
 		long itemId = number(post(pat.token(), "/api/backlog", "{\"name\": \"Hang shelves\"}"), "$.id");
 
 		assertThat(post(pat.token(), "/api/backlog/" + itemId + "/done",
-				"{\"date\": \"%s\", \"doneById\": %d}".formatted(today.minusDays(1), sam.id()))).hasStatus(204);
+				"{\"date\": \"%s\", \"doneByIds\": [%d]}".formatted(today.minusDays(1), sam.id()))).hasStatus(204);
 		entityManager.flush();
 		entityManager.clear();
 
@@ -195,7 +195,7 @@ class DoneByTests {
 
 	private long createDailyTask(String token, Long assigneeId) {
 		MvcTestResult result = post(token, "/api/tasks",
-				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeId\": %s}".formatted(assigneeId));
+				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeIds\": %s}".formatted(ids(assigneeId)));
 		assertThat(result).hasStatus(201);
 		return ((Number) JsonPath.read(body(result), "$.id")).longValue();
 	}
@@ -258,6 +258,11 @@ class DoneByTests {
 
 	private static String text(MvcTestResult result, String path) {
 		return JsonPath.read(body(result), path);
+	}
+
+	/** One member as a JSON list, or [] for Anyone. */
+	private static String ids(Long id) {
+		return id == null ? "[]" : "[" + id + "]";
 	}
 
 	private static String body(MvcTestResult result) {

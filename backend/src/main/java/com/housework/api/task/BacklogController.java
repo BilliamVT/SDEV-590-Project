@@ -52,7 +52,7 @@ class BacklogController {
 	@PostMapping("/{id}/done")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void done(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody DayRequest request) {
-		backlog.done(userId(jwt), id, request.date(), request.doneBy());
+		backlog.done(userId(jwt), id, request.date(), request.doneByIds());
 	}
 
 	/** Who an open item is for, or Anyone; returns it (BILLIAMVT-64). */
