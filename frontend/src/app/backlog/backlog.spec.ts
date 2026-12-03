@@ -101,7 +101,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
     expect(element.querySelector('.menu')).toBeNull();
 
     await click('More for Hang shelves');
-    expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual(['Mark done', 'Assign', 'Mark in progress', 'Delete']);
+    expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual(['Mark done', 'Assign to me', 'Assign', 'Mark in progress', 'Delete']);
     await click('More for Hang shelves');
     expect(element.querySelector('.menu')).toBeNull();
   });
@@ -159,8 +159,8 @@ describe('Backlog (BILLIAMVT-23)', () => {
       expect(assignSheet(element).hasAttribute('open')).toBe(true);
       expect(assignSheet(element).querySelector('.message')?.textContent?.trim()).toBe("Who's doing Hang shelves?");
       const choices = [...assignSheet(element).querySelectorAll('.choice')];
-      expect(choices.map((c) => c.textContent?.trim())).toEqual(['Anyone', 'Pat Lee', 'Sam Ray']);
-      expect(choices[0].querySelector('input')!.checked).toBe(true);
+      expect(choices.map((c) => c.textContent?.trim())).toEqual(['Me (Pat Lee)', 'Anyone', 'Sam Ray']);
+      expect(choices[1].querySelector('input')!.checked).toBe(true);
 
       choices[2].querySelector('input')!.click();
       await fixture.whenStable();
@@ -180,6 +180,20 @@ describe('Backlog (BILLIAMVT-23)', () => {
       expect(element.querySelector('.item .assignee')).toBeNull();
       expect(toast.message()).toBe('Hang shelves: back to Anyone.');
       expect(toast.action()).toBeNull();
+    });
+
+    it('Assign to me takes it in one tap, and is hidden once it is only mine (BILLIAMVT-71)', async () => {
+      const { backlog, element, click, fixture } = await render({ assign: assigned });
+
+      await click('More for Hang shelves');
+      await click('Assign to me: Hang shelves');
+      await fixture.whenStable();
+
+      expect(backlog.assign).toHaveBeenCalledWith(1, [1]);
+      expect(element.querySelector('.item .assignee')?.textContent).toBe('Assigned to Pat');
+      expect(TestBed.inject(Toast).action()?.label).toBe('Undo');
+      await click('More for Hang shelves');
+      expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).not.toContain('Assign to me');
     });
 
     it('reloads with a notice when the item already left the backlog', async () => {

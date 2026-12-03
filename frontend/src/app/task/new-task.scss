@@ -146,6 +146,7 @@ button[type='submit'] {
 
 // Who it's assigned to (BILLIAMVT-77): a checkbox row per member, at touch size
 .assignees {
+  position: relative;
   margin: 0;
   padding: 0;
   border: none;
@@ -159,4 +160,19 @@ button[type='submit'] {
   .choice {
     margin-top: 0;
   }
+}
+
+// Assign to me (BILLIAMVT-71): a text button beside the Assigned to heading, still 44px tall
+.assign-me {
+  position: absolute;
+  top: calc(var(--space-3) - (var(--touch) - 1.5em) / 2);
+  right: 0;
+  min-height: var(--touch);
+  padding: 0 var(--space-1);
+  border: none;
+  background: transparent;
+  // The link color: teal in light mode, the lighter teal in dark mode
+  color: var(--color-link);
+  font-weight: normal;
+  text-decoration: underline;
 }

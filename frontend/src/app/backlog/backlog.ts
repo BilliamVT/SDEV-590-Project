@@ -229,6 +229,32 @@ export class Backlog {
     return this.auth.user()?.id ?? null;
   }
 
+  /** Me, first in the assign sheet as "Me (Pat Lee)" (BILLIAMVT-71); null while members load */
+  protected meMember(): Member | null {
+    return this.members()?.find((m) => m.id === this.myId()) ?? null;
+  }
+
+  /** Everyone else, after Anyone */
+  protected otherMembers(): Member[] {
+    return (this.members() ?? []).filter((m) => m.id !== this.myId());
+  }
+
+  /** Not offered when I'm already the only one it's for (BILLIAMVT-71). */
+  protected onlyMine(item: BacklogItem): boolean {
+    return item.assigneeIds.length === 1 && item.assigneeIds[0] === this.myId();
+  }
+
+  /** Assign to me in the ⋯ menu (BILLIAMVT-71): just me, straight away, with Undo. */
+  protected assignToMe(item: BacklogItem): void {
+    const me = this.myId();
+    this.menuOpen.set(null);
+    this.picking.set(null);
+    this.notice.set(null);
+    if (me !== null) {
+      this.assign(item, [me], true);
+    }
+  }
+
   /** The members, me first, for Done by in the Mark done picker (BILLIAMVT-75) */
   protected membersMeFirst(): Member[] {
     const me = this.myId();

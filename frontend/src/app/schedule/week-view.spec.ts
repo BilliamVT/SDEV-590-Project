@@ -463,7 +463,7 @@ describe('WeekView', () => {
       expect(element.querySelector('.menu')).toBeNull();
       await click('More for Dishes on Wednesday, Nov 11');
       // Move too, since BILLIAMVT-56
-      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign to me', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
       // Only one menu at a time
       await click('More for Vacuum on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
@@ -534,6 +534,7 @@ describe('WeekView', () => {
       await openMenu(click);
       expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual([
         'Move',
+        'Assign to me',
         'Assign',
         'Mark in progress',
         'Done by…',
@@ -1029,6 +1030,50 @@ describe('WeekView', () => {
     });
   });
 
+  describe('Assign to me (BILLIAMVT-71)', () => {
+    const menu = (element: HTMLElement) => [...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim());
+
+    it('assigns just me in one tap, replacing the others, with Undo that puts them back', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [MEMBERS[1]], assignmentSet: true });
+      const { schedules, element, click, fixture } = await render(
+        (from, to) => of(schedule(from, to, [vacuum])),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        (id, assigneeIds) => of({ ...vacuum, assignees: MEMBERS.filter((m) => assigneeIds.includes(m.id)) }),
+      );
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Assign to me: Vacuum');
+
+      expect(schedules.assign).toHaveBeenCalledWith(1, [ME]);
+      expect(sheetOpen(element)).toBe(false);
+      expect(element.querySelector('.assignee')?.textContent).toBe('Assigned to Pat');
+      const toast = TestBed.inject(Toast);
+      expect(toast.message()).toBe('Vacuum on Wednesday, Nov 11: Pat.');
+      toast.act();
+      await fixture.whenStable();
+      expect(schedules.assign).toHaveBeenLastCalledWith(1, [2]);
+      expect(element.querySelector('.assignee')?.textContent).toBe('Assigned to Sam');
+    });
+
+    it("isn't offered when I'm already the only one, but is when it's shared", async () => {
+      const { element, click } = await render((from, to) =>
+        of(
+          schedule(from, to, [
+            occurrence(1, 'Vacuum', '2026-11-11', { assignees: [MEMBERS[0]] }),
+            occurrence(2, 'Dishes', '2026-11-11', { assignees: MEMBERS }),
+          ]),
+        ),
+      );
+      await click('More for Vacuum on Wednesday, Nov 11');
+      expect(menu(element)).not.toContain('Assign to me');
+      await click('More for Dishes on Wednesday, Nov 11');
+      expect(menu(element)).toContain('Assign to me');
+    });
+  });
+
   describe('assigning (BILLIAMVT-64)', () => {
     const assignSheet = (element: HTMLElement) => element.querySelectorAll<HTMLDialogElement>('dialog.sheet')[2];
     const choices = (element: HTMLElement) =>
@@ -1082,8 +1127,8 @@ describe('WeekView', () => {
       expect(sheetOpen(element)).toBe(true);
       expect(assignSheet(element).textContent).toContain("Who's doing Vacuum on Wednesday, Nov 11?");
       expect(choices(element)).toEqual([
+        { name: 'Me (Pat Lee)', checked: false },
         { name: 'Anyone', checked: true },
-        { name: 'Pat Lee', checked: false },
         { name: 'Sam Ray', checked: false },
       ]);
 
@@ -1133,7 +1178,7 @@ describe('WeekView', () => {
 
       await click('More for Vacuum on Wednesday, Nov 11');
       await click('Assign: Vacuum');
-      await choose(element, fixture, 'Pat Lee');
+      await choose(element, fixture, 'Me (Pat Lee)');
       await confirm(element, fixture);
       const toast = TestBed.inject(Toast);
       expect(toast.action()?.label).toBe('Undo');
@@ -1284,11 +1329,11 @@ describe('WeekView', () => {
       const menu = () => [...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim());
 
       await click('More for Vacuum on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign to me', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
       await click('More for Dishes on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
       await click('More for Hang shelves on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Back to backlog', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign to me', 'Assign', 'Mark in progress', 'Done by…', 'Back to backlog', 'Delete']);
     });
 
     it('asks for a day, from today to the viewing limit, starting on the day it is on', async () => {

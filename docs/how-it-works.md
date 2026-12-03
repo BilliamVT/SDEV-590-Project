@@ -23,7 +23,7 @@ The home page shows the household's week, Sunday to Saturday, with today marked 
 
 **A day's actions.** Each day is a checklist row. Tap the circle to mark it done by you (tap again to undo). The **⋯** menu has:
 - **Move**: a day picker in an action sheet (BILLIAMVT-56), from today up to 2 years ahead. The way to move a day without dragging (WCAG 2.2 SC 2.5.7).
-- **Assign**: see [Assigning](#assigning).
+- **Assign to me** and **Assign**: see [Assigning](#assigning).
 - **Done by…** (BILLIAMVT-75), when the household has more than one member: an action sheet of the members (you first, and ticked) that marks the day done by everyone ticked: someone else, when one person checks off what another did, or several who did it together, each getting credit (BILLIAMVT-77). At least one must be ticked. The day shows "Done by Pat & Sam" ("Pat, Sam & Alex" for three), and the toast ("Vacuum done by Pat & Sam.") offers Undo. The circle still marks a day done by you alone. A day already done by someone else stays as it was, and the week reloads with a notice.
 - **Mark in progress** / **Not in progress**: see [In progress](#in-progress).
 - **Skip**.
@@ -101,9 +101,10 @@ The backend builds and checks the RFC 5545 rule (e.g. `FREQ=WEEKLY;BYDAY=SA`).
 ### Assigning
 
 (BILLIAMVT-64; several people since BILLIAMVT-77)
-- The task form's **Assigned to** gives the whole task to one or more household members, as checkboxes. None ticked, or **Anyone**, leaves it for Anyone (the default).
+- The task form's **Assigned to** gives the whole task to one or more household members, as checkboxes. None ticked, or **Anyone**, leaves it for Anyone (the default). **Assign to me** beside it ticks just you (BILLIAMVT-71).
 - A pending day shows its assignees' first names in teal ("Pat & Sam"; read as "Assigned to Pat & Sam"). Anyone shows nothing, and done or skipped days show who actually did them instead.
-- **Assign** in a day's ⋯ menu gives just that day its own assignees, or Anyone, in an action sheet of checkboxes. That day keeps its assignee when the task's assignee changes later, and editing or pausing the task keeps it, as with moved days; the other days follow the task.
+- **Assign** in a day's ⋯ menu gives just that day its own assignees, or Anyone, in an action sheet of checkboxes: you first, as "Me (Pat Lee)", then Anyone, then the others. That day keeps its assignee when the task's assignee changes later, and editing or pausing the task keeps it, as with moved days; the other days follow the task.
+- **Assign to me** (BILLIAMVT-71) in a pending day's ⋯ menu does the same in one tap: the day is assigned to just you, in place of anyone else, with the usual toast and Undo. It isn't shown when you're already the only assignee.
 - The toast ("Vacuum on Saturday: Sam.") has **Undo**, which puts the day back exactly as it was: a day that followed the task follows it again (each day's `assignmentSet` says whether it has its own assignee), and a day with its own assignees gets them back.
 - Only pending days of tasks that still exist can be assigned (409 otherwise), and only to members of the household (400).
 - Someone who leaves the household or deletes their account is taken off its tasks and days; the others assigned stay, and with nobody left it's Anyone. Anyone can still mark any day done.
@@ -115,7 +116,7 @@ One-off jobs with no set day, under the week.
 - **Schedule** puts the item on a day, from today on. On the week its ⋯ menu has **Back to backlog**, which removes the day without asking, since it's easy to reverse.
 - The ⋯ menu has:
   - **Mark done**: on a day up to today, with **Done by** checkboxes when the household has more than one member (Me ticked; BILLIAMVT-75, several since BILLIAMVT-77). For logging a one-off after the fact.
-  - **Assign**: who it's for, in the same action sheet as the week, with Undo (BILLIAMVT-64). Once it's put on a day, the day follows it.
+  - **Assign to me** and **Assign**: who it's for, as on the week, with Undo (BILLIAMVT-64, BILLIAMVT-71). Once it's put on a day, the day follows it.
   - **Mark in progress** / **Not in progress**: see [In progress](#in-progress).
   - **Delete**.
 
