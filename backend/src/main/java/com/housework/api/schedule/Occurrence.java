@@ -45,6 +45,11 @@ public class Occurrence {
 	/** False: the day follows its task's assignee. */
 	private boolean assignmentSet;
 
+	/** Who started this day, and when (BILLIAMVT-78, V8); null if not started. Recurring tasks only. */
+	private Long startedBy;
+
+	private Instant startedAt;
+
 	@CreationTimestamp
 	private Instant createdAt;
 
@@ -87,6 +92,22 @@ public class Occurrence {
 	void followTask() {
 		assignedTo = null;
 		assignmentSet = false;
+	}
+
+	public Long getStartedBy() {
+		return startedBy;
+	}
+
+	/** In progress (BILLIAMVT-78); regenerating the task keeps a started day (deleteReplaceable). */
+	void start(long userId, Instant now) {
+		startedBy = userId;
+		startedAt = now;
+	}
+
+	/** Not in progress any more. */
+	void stop() {
+		startedBy = null;
+		startedAt = null;
 	}
 
 	/** To another day (BILLIAMVT-27); back on its original date it's a normal day again. */

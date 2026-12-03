@@ -99,6 +99,7 @@
                     [class.overdue]="occurrence.overdue"
                     [class.deleted]="occurrence.taskDeleted"
                     [attr.data-status]="occurrence.status"
+                    [class.started]="occurrence.startedById !== null"
                   >
                     <!-- A checklist row (BILLIAMVT-49): the circle marks it done or undoes it; the rest is under ⋯ -->
                     <div class="row">
@@ -121,6 +122,9 @@
                             Done by {{ occurrence.completedByName ?? 'a former member' }}
                           } @else if (occurrence.status === 'SKIPPED') {
                             Skipped by {{ occurrence.completedByName ?? 'a former member' }}
+                          } @else if (occurrence.startedById !== null) {
+                            <!-- Who's on it (BILLIAMVT-78), in place of the assignee -->
+                            <span class="in-progress">In progress · {{ firstName(occurrence.startedByName ?? 'a member') }}</span>
                           } @else if (occurrence.assigneeName) {
                             <!-- Who's doing it (BILLIAMVT-64); Anyone shows nothing -->
                             <span class="assignee"><span class="visually-hidden">Assigned to </span>{{ firstName(occurrence.assigneeName) }}</span>
@@ -163,6 +167,15 @@
                               (click)="startAssign(occurrence)"
                             >
                               Assign
+                            </button>
+                            <!-- In progress (BILLIAMVT-78) -->
+                            <button
+                              type="button"
+                              [attr.aria-label]="(occurrence.startedById === null ? 'Mark in progress: ' : 'Not in progress: ') + occurrence.taskName"
+                              [disabled]="saving().has(occurrence.id)"
+                              (click)="setProgress(occurrence, occurrence.startedById === null)"
+                            >
+                              {{ occurrence.startedById === null ? 'Mark in progress' : 'Not in progress' }}
                             </button>
                             @if (showMineFilter()) {
                               <button
@@ -209,6 +222,15 @@
                               (click)="startAssign(occurrence)"
                             >
                               Assign
+                            </button>
+                            <!-- In progress (BILLIAMVT-78) -->
+                            <button
+                              type="button"
+                              [attr.aria-label]="(occurrence.startedById === null ? 'Mark in progress: ' : 'Not in progress: ') + occurrence.taskName"
+                              [disabled]="saving().has(occurrence.id)"
+                              (click)="setProgress(occurrence, occurrence.startedById === null)"
+                            >
+                              {{ occurrence.startedById === null ? 'Mark in progress' : 'Not in progress' }}
                             </button>
                             @if (showMineFilter()) {
                               <button

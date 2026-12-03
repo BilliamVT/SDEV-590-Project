@@ -11,8 +11,8 @@ import { BacklogItem, CreateItemRequest } from './backlog.models';
 import { BacklogService } from './backlog.service';
 import { Toast } from '../shared/toast';
 
-const shelves: BacklogItem = { id: 1, name: 'Hang shelves', estimatedMinutes: 45, assigneeId: null, color: null };
-const gutters: BacklogItem = { id: 2, name: 'Clean gutters', estimatedMinutes: null, assigneeId: null, color: null };
+const shelves: BacklogItem = { id: 1, name: 'Hang shelves', estimatedMinutes: 45, assigneeId: null, color: null, startedById: null };
+const gutters: BacklogItem = { id: 2, name: 'Clean gutters', estimatedMinutes: null, assigneeId: null, color: null, startedById: null };
 const MEMBERS = [
   { id: 1, displayName: 'Pat Lee' },
   { id: 2, displayName: 'Sam Ray' },
@@ -41,18 +41,22 @@ describe('Backlog (BILLIAMVT-23)', () => {
       done: (id: number, date: string) => Observable<void>;
       delete: (id: number) => Observable<void>;
       assign: (id: number, assigneeId: number | null) => Observable<BacklogItem>;
+      start: (id: number) => Observable<BacklogItem>;
+      stop: (id: number) => Observable<BacklogItem>;
       today: () => string;
     }> = {},
   ) {
     const backlog = {
       list: vi.fn(overrides.list ?? (() => of([shelves, gutters]))),
       create: vi.fn(
-        overrides.create ?? ((r: CreateItemRequest) => of({ id: 3, name: r.name, estimatedMinutes: r.estimatedMinutes ?? null, assigneeId: null, color: null })),
+        overrides.create ?? ((r: CreateItemRequest) => of({ id: 3, name: r.name, estimatedMinutes: r.estimatedMinutes ?? null, assigneeId: null, color: null, startedById: null })),
       ),
       schedule: vi.fn(overrides.schedule ?? (() => of(undefined))),
       done: vi.fn(overrides.done ?? (() => of(undefined))),
       delete: vi.fn(overrides.delete ?? (() => of(undefined))),
       assign: vi.fn(overrides.assign ?? (() => of(shelves))),
+      start: vi.fn(overrides.start ?? (() => of({ ...shelves, startedById: 1 }))),
+      stop: vi.fn(overrides.stop ?? (() => of(shelves))),
     };
     await TestBed.configureTestingModule({
       imports: [Backlog],
@@ -97,9 +101,43 @@ describe('Backlog (BILLIAMVT-23)', () => {
     expect(element.querySelector('.menu')).toBeNull();
 
     await click('More for Hang shelves');
-    expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual(['Mark done', 'Assign', 'Delete']);
+    expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual(['Mark done', 'Assign', 'Mark in progress', 'Delete']);
     await click('More for Hang shelves');
     expect(element.querySelector('.menu')).toBeNull();
+  });
+
+  describe('in progress (BILLIAMVT-78)', () => {
+    it('marks an item in progress, shows who, and Undo stops it', async () => {
+      const { backlog, element, click, fixture } = await render();
+
+      await click('More for Hang shelves');
+      await click('Mark in progress: Hang shelves');
+
+      expect(backlog.start).toHaveBeenCalledWith(1);
+      const row = element.querySelectorAll('.item')[0];
+      expect(row.querySelector('.in-progress')?.textContent).toBe('In progress · Pat');
+      const toast = TestBed.inject(Toast);
+      expect(toast.message()).toBe('Hang shelves in progress.');
+
+      toast.act();
+      await fixture.whenStable();
+      expect(backlog.stop).toHaveBeenCalledWith(1);
+      expect(row.querySelector('.in-progress')).toBeNull();
+    });
+
+    it('says who got there first when someone else already started it', async () => {
+      let loads = 0;
+      const { element, click } = await render({
+        list: () => of([loads++ === 0 ? shelves : { ...shelves, startedById: 2 }, gutters]),
+        start: () => throwError(() => new HttpErrorResponse({ status: 409 })),
+      });
+
+      await click('More for Hang shelves');
+      await click('Mark in progress: Hang shelves');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Sam already started Hang shelves.');
+      expect(element.querySelectorAll('.item')[0].querySelector('.in-progress')?.textContent).toBe('In progress · Sam');
+    });
   });
 
   describe('assigning an item (BILLIAMVT-64)', () => {

@@ -61,6 +61,18 @@ class BacklogController {
 		return backlog.assign(userId(jwt), id, request.assigneeId());
 	}
 
+	/** Marks an open item in progress by the caller; returns it (BILLIAMVT-78). */
+	@PutMapping("/{id}/progress")
+	ItemResponse start(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		return backlog.start(userId(jwt), id);
+	}
+
+	/** Not in progress any more; returns it (BILLIAMVT-78). */
+	@DeleteMapping("/{id}/progress")
+	ItemResponse stop(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		return backlog.stop(userId(jwt), id);
+	}
+
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {

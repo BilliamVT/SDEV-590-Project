@@ -53,6 +53,14 @@ public class Task {
 	/** The day whose Done moved the anchor */
 	private Long anchoredBy;
 
+	/**
+	 * Who started a one-off item, and when (BILLIAMVT-78, V8); null if not started. A recurring
+	 * task's days are started on their own (Occurrence).
+	 */
+	private Long startedBy;
+
+	private Instant startedAt;
+
 	/** The household's color for this task, or null for none (BILLIAMVT-65) */
 	@Enumerated(EnumType.STRING)
 	private TaskColor color;
@@ -154,6 +162,22 @@ public class Task {
 		this.startsOn = startsOn;
 		this.anchorBeforeDone = null;
 		this.anchoredBy = null;
+	}
+
+	public Long getStartedBy() {
+		return startedBy;
+	}
+
+	/** A one-off item in progress (BILLIAMVT-78), in the backlog or on a day. */
+	public void start(long userId, Instant now) {
+		this.startedBy = userId;
+		this.startedAt = now;
+	}
+
+	/** Not in progress any more. */
+	public void stop() {
+		this.startedBy = null;
+		this.startedAt = null;
 	}
 
 	public TaskColor getColor() {

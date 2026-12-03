@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.housework.api.household.Household;
 import com.housework.api.household.HouseholdService;
 import com.housework.api.schedule.OccurrenceRepository;
+import com.housework.api.schedule.NotStartableException;
 import com.housework.api.schedule.OccurrenceStatus;
 import com.housework.api.task.BacklogDtos.CreateItemRequest;
 import com.housework.api.task.BacklogDtos.ItemResponse;
@@ -101,6 +102,32 @@ public class BacklogService {
 		item.assignTo(assigneeId);
 		log.info("User {} assigned backlog item {} to {}", userId, item.getId(),
 				assigneeId == null ? "anyone" : "user " + assigneeId);
+		return ItemResponse.from(item);
+	}
+
+	/**
+	 * Marks an open item in progress by the caller (BILLIAMVT-78); it stays started when it's put on
+	 * a day. Starting it again is fine; someone else's start isn't replaced (409).
+	 */
+	@Transactional
+	public ItemResponse start(long userId, long itemId) {
+		Household household = households.householdOf(userId);
+		Task item = openItem(household, itemId);
+		if (item.getStartedBy() != null && item.getStartedBy() != userId) {
+			throw new NotStartableException("Someone else already started this.");
+		}
+		item.start(userId, Instant.now(clock));
+		log.info("User {} started backlog item {}", userId, item.getId());
+		return ItemResponse.from(item);
+	}
+
+	/** Not in progress any more, whoever started it (BILLIAMVT-78; also Undo for {@link #start}). */
+	@Transactional
+	public ItemResponse stop(long userId, long itemId) {
+		Household household = households.householdOf(userId);
+		Task item = openItem(household, itemId);
+		item.stop();
+		log.info("User {} stopped backlog item {}", userId, item.getId());
 		return ItemResponse.from(item);
 	}
 

@@ -20,7 +20,7 @@ public final class ScheduleDtos {
 	public record ScheduledOccurrence(Long id, Long taskId, String taskName, LocalDate date, LocalDate originalDate,
 			OccurrenceStatus status, Integer estimatedMinutes, boolean taskDeleted, Long completedById,
 			String completedByName, Instant completedAt, boolean oneOff, Long assigneeId, String assigneeName,
-			boolean assignmentSet, TaskColor color, boolean afterDone) {
+			boolean assignmentSet, TaskColor color, boolean afterDone, Long startedById, String startedByName) {
 	}
 
 	/**
@@ -34,20 +34,25 @@ public final class ScheduleDtos {
 	 * its own assignee (Anyone included) rather than following its task's, so Undo can put it back.
 	 * {@code color}: the task's color, or null (BILLIAMVT-65). {@code afterDone}: the task counts
 	 * from when it's done, so marking this day done (or undoing it) reschedules its later days
-	 * (BILLIAMVT-63).
+	 * (BILLIAMVT-63). {@code startedById}/{@code startedByName}: who has it in progress
+	 * (BILLIAMVT-78); null if nobody, and always null once it's done or skipped.
 	 */
 	public record OccurrenceResponse(Long id, Long taskId, String taskName, LocalDate date, LocalDate originalDate,
 			OccurrenceStatus status, Integer estimatedMinutes, boolean overdue, boolean taskDeleted,
 			Long completedById, String completedByName, Instant completedAt, boolean oneOff, Long assigneeId,
-			String assigneeName, boolean assignmentSet, TaskColor color, boolean afterDone) {
+			String assigneeName, boolean assignmentSet, TaskColor color, boolean afterDone, Long startedById,
+			String startedByName) {
 
 		static OccurrenceResponse from(ScheduledOccurrence row, LocalDate today) {
 			boolean overdue = !row.taskDeleted() && row.status() == OccurrenceStatus.PENDING
 					&& row.date().isBefore(today);
+			// Only a pending day is in progress; done or skipped keeps who started it, for Undo
+			boolean started = row.status() == OccurrenceStatus.PENDING && !row.taskDeleted();
 			return new OccurrenceResponse(row.id(), row.taskId(), row.taskName(), row.date(), row.originalDate(),
 					row.status(), row.estimatedMinutes(), overdue, row.taskDeleted(), row.completedById(),
 					row.completedByName(), row.completedAt(), row.oneOff(), row.assigneeId(), row.assigneeName(),
-					row.assignmentSet(), row.color(), row.afterDone());
+					row.assignmentSet(), row.color(), row.afterDone(), started ? row.startedById() : null,
+					started ? row.startedByName() : null);
 		}
 
 	}

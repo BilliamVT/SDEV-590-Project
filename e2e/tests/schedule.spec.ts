@@ -302,6 +302,36 @@ test('overdue days move to today in one tap, without doubling up a task, and Und
   await expect(today(page).getByText('Mop')).toHaveCount(0);
 });
 
+test('a day or a backlog item can be marked in progress, and stays so through Done and Undo or onto a day (BILLIAMVT-78)', async ({ page }) => {
+  await signUpWithHousehold(page, 'Pat');
+  await addTask(page, 'Vacuum', 'Every day');
+
+  await openMenu(today(page), 'Vacuum');
+  await today(page).getByRole('button', { name: 'Mark in progress: Vacuum' }).click();
+  await expect(page.locator('.toast')).toContainText('Vacuum in progress.');
+  await expect(today(page).getByText('In progress · Pat')).toBeVisible();
+
+  // Done shows who did it; undoing the Done puts it back in progress
+  await today(page).getByRole('button', { name: 'Mark Vacuum done' }).click();
+  await expect(today(page).getByText('Done by Pat')).toBeVisible();
+  await expect(today(page).getByText('In progress · Pat')).toBeHidden();
+  await today(page).getByRole('button', { name: 'Undo Vacuum' }).click();
+  await expect(today(page).getByText('In progress · Pat')).toBeVisible();
+
+  await openMenu(today(page), 'Vacuum');
+  await today(page).getByRole('button', { name: 'Not in progress: Vacuum' }).click();
+  await expect(today(page).getByText('In progress · Pat')).toBeHidden();
+
+  // A backlog item started in the backlog is still in progress once it's on a day
+  await addBacklogItem(page, 'Hang shelves');
+  await openMenu(backlog(page), 'Hang shelves');
+  await backlog(page).getByRole('button', { name: 'Mark in progress: Hang shelves' }).click();
+  await expect(backlogItem(page, 'Hang shelves').getByText('In progress · Pat')).toBeVisible();
+  await backlog(page).getByRole('button', { name: 'Schedule Hang shelves' }).click();
+  await backlog(page).getByRole('button', { name: 'Add to day' }).click();
+  await expect(today(page).locator('.occurrence').filter({ hasText: 'Hang shelves' }).getByText('In progress · Pat')).toBeVisible();
+});
+
 test('Settings has a way back to the week (BILLIAMVT-69)', async ({ page }) => {
   await signUpWithHousehold(page, 'Pat');
   await openSettings(page);

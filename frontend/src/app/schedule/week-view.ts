@@ -585,6 +585,43 @@ export class WeekView {
   }
 
   /**
+   * In progress (BILLIAMVT-78): marks a pending day started by me, or not started any more. The
+   * toast offers Undo, which puts it back as it was. If someone else started it first,
+   * the week reloads and says who (decision record 0007).
+   */
+  protected setProgress(occurrence: ScheduledOccurrence, start: boolean, offerUndo = true): void {
+    const id = occurrence.id;
+    this.menuOpen.set(null);
+    this.notice.set(null);
+    this.itemErrors.update((errors) => removeError(errors, id));
+    this.saving.update((ids) => new Set(ids).add(id));
+    (start ? this.schedules.start(id) : this.schedules.stop(id)).subscribe({
+      next: (updated) => {
+        this.schedule.update(
+          (schedule) => schedule && { ...schedule, occurrences: schedule.occurrences.map((o) => (o.id === id ? updated : o)) },
+        );
+        this.saving.update((ids) => removeId(ids, id));
+        // A one-off item stays started in the backlog too
+        this.changed.emit();
+        const text = start ? `${updated.taskName} in progress.` : `${updated.taskName} not in progress.`;
+        // Undo can only start it as me, so stopping someone else's start has no Undo
+        const undoable = offerUndo && (occurrence.startedById === null || occurrence.startedById === this.myId());
+        this.toast.show(text, undoable ? this.undoProgress(occurrence) : undefined);
+        this.focusMore(id);
+      },
+      error: (err: unknown) => this.failed(occurrence, err),
+    });
+  }
+
+  /** Undo for setProgress: back to whoever had it before, or to not started. */
+  private undoProgress(before: ScheduledOccurrence): ToastAction {
+    return {
+      label: 'Undo',
+      run: () => this.setProgress(before, before.startedById !== null, false),
+    };
+  }
+
+  /**
    * Move to today (BILLIAMVT-62): every overdue day shown moves to today in one request, except
    * where a task already has today, when it's skipped instead. The week reloads, and the toast
    * says what happened and offers Undo. If any day changed meanwhile, nothing moves and the week
@@ -967,10 +1004,14 @@ const STATUS_WORDS: Record<OccurrenceStatus, string> = {
 
 /**
  * A day is mine when it's assigned to me or to Anyone (still mine to pick up), or I'm the one who
- * did or skipped it (BILLIAMVT-66).
+ * did or skipped it (BILLIAMVT-66), or started it (BILLIAMVT-78).
  */
 function isMine(occurrence: ScheduledOccurrence, me: number | null): boolean {
-  return occurrence.assigneeId === null || occurrence.assigneeId === me || (me !== null && occurrence.completedById === me);
+  return (
+    occurrence.assigneeId === null ||
+    occurrence.assigneeId === me ||
+    (me !== null && (occurrence.completedById === me || occurrence.startedById === me))
+  );
 }
 
 function readFilter(): WeekFilter {

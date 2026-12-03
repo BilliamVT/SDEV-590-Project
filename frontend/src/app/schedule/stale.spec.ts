@@ -22,6 +22,8 @@ const vacuum = (extra: Partial<ScheduledOccurrence> = {}): ScheduledOccurrence =
   assignmentSet: false,
   color: null,
   afterDone: false,
+  startedById: null,
+  startedByName: null,
   ...extra,
 });
 
@@ -82,5 +84,15 @@ describe('stale notices (BILLIAMVT-55, decision record 0007)', () => {
     expect(isStale(new HttpErrorResponse({ status: 409 }))).toBe(true);
     expect(isStale(new HttpErrorResponse({ status: 500 }))).toBe(false);
     expect(isStale(new Error('offline'))).toBe(false);
+  });
+
+  it('names who already started a day (BILLIAMVT-78)', () => {
+    expect(changedMessage(vacuum({ startedById: 2, startedByName: 'Sam' }), 1)).toBe(
+      'Sam already started Vacuum. Your week is up to date.',
+    );
+    // My own start (e.g. on another phone) isn't someone getting there first
+    expect(changedMessage(vacuum({ startedById: 1, startedByName: 'Pat' }), 1)).toBe(
+      "Your week has changed since it was loaded, so it's been updated.",
+    );
   });
 });

@@ -41,6 +41,11 @@ export function changedMessage(
       current.status === 'DONE' ? `${task} was already marked done` : `${task} was already skipped`;
     return `${was}. ${UP_TO_DATE}`;
   }
+  // Someone else started it first (BILLIAMVT-78)
+  if (current && current.status === 'PENDING' && current.startedById !== null && current.startedById !== myId) {
+    const who = current.startedByName ?? 'Someone';
+    return `${who} already started ${current.taskName}. ${UP_TO_DATE}`;
+  }
   return "Your week has changed since it was loaded, so it's been updated.";
 }
 

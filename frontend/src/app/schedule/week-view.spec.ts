@@ -37,6 +37,8 @@ const occurrence = (id: number, taskName: string, date: string, extra: Partial<S
   assignmentSet: false,
   color: null,
   afterDone: false,
+  startedById: null,
+  startedByName: null,
   ...extra,
 });
 
@@ -73,6 +75,8 @@ describe('WeekView', () => {
     followTask: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
     rollForward: (ids: number[]) => Observable<RollForwardResult> = () => NEVER,
     undoRollForward: (moved: { id: number; date: string }[], skipped: number[]) => Observable<RollForwardResult> = () => NEVER,
+    start: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
+    stop: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
   ) {
     const schedules = {
       between: vi.fn(between),
@@ -83,6 +87,8 @@ describe('WeekView', () => {
       followTask: vi.fn(followTask),
       rollForward: vi.fn(rollForward),
       undoRollForward: vi.fn(undoRollForward),
+      start: vi.fn(start),
+      stop: vi.fn(stop),
     };
     const backlog = { delete: vi.fn(deleteItem) };
     await TestBed.configureTestingModule({
@@ -454,7 +460,7 @@ describe('WeekView', () => {
       expect(element.querySelector('.menu')).toBeNull();
       await click('More for Dishes on Wednesday, Nov 11');
       // Move too, since BILLIAMVT-56
-      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
       // Only one menu at a time
       await click('More for Vacuum on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
@@ -526,6 +532,7 @@ describe('WeekView', () => {
       expect([...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim())).toEqual([
         'Move',
         'Assign',
+        'Mark in progress',
         'Done by…',
         'Back to backlog',
         'Delete',
@@ -1109,6 +1116,91 @@ describe('WeekView', () => {
     });
   });
 
+  describe('in progress (BILLIAMVT-78)', () => {
+    const progress = (
+      days: ScheduledOccurrence[],
+      start: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
+      stop: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
+    ) => render((from, to) => of(schedule(from, to, days)), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, start, stop);
+    const startedByMe = { startedById: ME, startedByName: 'Pat Lee' };
+
+    it('marks a pending day in progress: half-filled circle, who, and a toast with Undo', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' });
+      const { schedules, element, click, fixture } = await progress(
+        [vacuum],
+        () => of({ ...vacuum, ...startedByMe }),
+        () => of(vacuum),
+      );
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Mark in progress: Vacuum');
+
+      expect(schedules.start).toHaveBeenCalledWith(1);
+      const row = element.querySelector('.occurrence')!;
+      expect(row.classList).toContain('started');
+      // Who's on it shows in place of the assignee
+      expect(row.querySelector('.in-progress')?.textContent).toBe('In progress · Pat');
+      expect(row.querySelector('.assignee')).toBeNull();
+      const toast = TestBed.inject(Toast);
+      expect(toast.message()).toBe('Vacuum in progress.');
+      expect(toast.action()?.label).toBe('Undo');
+
+      toast.act();
+      await fixture.whenStable();
+
+      expect(schedules.stop).toHaveBeenCalledWith(1);
+      expect(row.classList).not.toContain('started');
+      expect(toast.message()).toBe('Vacuum not in progress.');
+      expect(toast.action()).toBeNull();
+    });
+
+    it('offers Not in progress on a started day; no Undo for stopping someone else\'s', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { startedById: 2, startedByName: 'Sam Ray' });
+      const { schedules, click } = await progress([vacuum], undefined, () => of({ ...vacuum, startedById: null, startedByName: null }));
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Not in progress: Vacuum');
+
+      expect(schedules.stop).toHaveBeenCalledWith(1);
+      expect(TestBed.inject(Toast).action()).toBeNull();
+    });
+
+    it('says who got there first when someone else already started it', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      let loads = 0;
+      const { element, click } = await render(
+        (from, to) => of(schedule(from, to, [loads++ === 0 ? vacuum : { ...vacuum, startedById: 2, startedByName: 'Sam Ray' }])),
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+        () => throwError(() => new HttpErrorResponse({ status: 409 })),
+      );
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Mark in progress: Vacuum');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Sam Ray already started Vacuum.');
+      expect(element.querySelector('.in-progress')?.textContent).toBe('In progress · Sam');
+    });
+
+    it('Mine includes days I started', async () => {
+      localStorage.removeItem('housework.weekFilter');
+      const { element, click } = await progress([
+        occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray', ...startedByMe }),
+        occurrence(2, 'Dishes', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' }),
+      ]);
+      await click('Mine');
+      expect([...element.querySelectorAll('.occurrence .name')].map((n) => n.textContent)).toEqual(['Vacuum']);
+      localStorage.removeItem('housework.weekFilter');
+    });
+
+    it('a done day shows who did it, not who started it', async () => {
+      const { element } = await progress([
+        occurrence(1, 'Vacuum', '2026-11-11', { status: 'DONE', completedById: ME, completedByName: 'Pat' }),
+      ]);
+      expect(element.querySelector('.in-progress')).toBeNull();
+      expect(element.querySelector('.meta')?.textContent).toContain('Done by Pat');
+    });
+  });
+
   describe('moving a day with the menu (BILLIAMVT-56)', () => {
     const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
     const withVacuum = (from: string, to: string) => of(schedule(from, to, [vacuum]));
@@ -1135,11 +1227,11 @@ describe('WeekView', () => {
       const menu = () => [...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim());
 
       await click('More for Vacuum on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Skip', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Skip', 'Delete']);
       await click('More for Dishes on Wednesday, Nov 11');
       expect(menu()).toEqual(['Delete']);
       await click('More for Hang shelves on Wednesday, Nov 11');
-      expect(menu()).toEqual(['Move', 'Assign', 'Done by…', 'Back to backlog', 'Delete']);
+      expect(menu()).toEqual(['Move', 'Assign', 'Mark in progress', 'Done by…', 'Back to backlog', 'Delete']);
     });
 
     it('asks for a day, from today to the viewing limit, starting on the day it is on', async () => {

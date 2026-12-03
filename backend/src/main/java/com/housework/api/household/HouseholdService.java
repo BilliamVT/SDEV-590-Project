@@ -66,9 +66,12 @@ public class HouseholdService {
 		users.saveAndFlush(user);
 		log.info("User {} joined household {}", user.getId(), target.getId());
 		if (previousId != null) {
-			// What they were assigned in the old household goes back to Anyone (BILLIAMVT-64)
+			// What they were assigned in the old household goes back to Anyone (BILLIAMVT-64), and
+			// what they'd started there isn't in progress any more (BILLIAMVT-78)
 			households.unassignTasks(previousId, user.getId());
 			households.unassignOccurrences(previousId, user.getId());
+			households.unstartTasks(previousId, user.getId());
+			households.unstartOccurrences(previousId, user.getId());
 		}
 		deleteIfEmpty(previousId);
 		return response(target);
