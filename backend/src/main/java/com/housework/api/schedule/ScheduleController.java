@@ -91,6 +91,18 @@ class ScheduleController {
 		return schedule.followTask(Long.parseLong(jwt.getSubject()), id);
 	}
 
+	/** Marks a day in progress by the caller; returns it (BILLIAMVT-78). 409 if someone else started it. */
+	@PutMapping("/api/occurrences/{id}/progress")
+	OccurrenceResponse start(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		return schedule.start(Long.parseLong(jwt.getSubject()), id);
+	}
+
+	/** Not in progress any more; returns it (BILLIAMVT-78, and Undo for starting). */
+	@DeleteMapping("/api/occurrences/{id}/progress")
+	OccurrenceResponse stop(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		return schedule.stop(Long.parseLong(jwt.getSubject()), id);
+	}
+
 	/** Deletes one occurrence for good (BILLIAMVT-25); the front end confirms first. */
 	@DeleteMapping("/api/occurrences/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)

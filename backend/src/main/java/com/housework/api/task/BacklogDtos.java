@@ -39,12 +39,17 @@ public final class BacklogDtos {
 	public record AssignRequest(Long assigneeId) {
 	}
 
-	/** {@code color}: the item's color, or null (BILLIAMVT-65). {@code assigneeId}: who the item is for, null for Anyone; its day follows it once scheduled (BILLIAMVT-64). */
-	public record ItemResponse(Long id, String name, Integer estimatedMinutes, Long assigneeId, TaskColor color) {
+	/**
+	 * {@code color}: the item's color, or null (BILLIAMVT-65). {@code assigneeId}: who the item is for,
+	 * null for Anyone; its day follows it once scheduled (BILLIAMVT-64). {@code startedById}: who has it
+	 * in progress, or null (BILLIAMVT-78); it stays started once put on a day.
+	 */
+	public record ItemResponse(Long id, String name, Integer estimatedMinutes, Long assigneeId, TaskColor color,
+			Long startedById) {
 
 		static ItemResponse from(Task task) {
 			return new ItemResponse(task.getId(), task.getName(), task.getEstimatedMinutes(), task.getAssignedTo(),
-					task.getColor());
+					task.getColor(), task.getStartedBy());
 		}
 
 	}

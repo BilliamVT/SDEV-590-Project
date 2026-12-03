@@ -32,6 +32,7 @@ import com.housework.api.household.InviteCodeNotFoundException;
 import com.housework.api.household.NoHouseholdException;
 import com.housework.api.schedule.InvalidMoveException;
 import com.housework.api.schedule.InvalidRangeException;
+import com.housework.api.schedule.NotStartableException;
 import com.housework.api.schedule.OccurrenceNotAssignableException;
 import com.housework.api.schedule.OccurrenceNotMovableException;
 import com.housework.api.schedule.OccurrenceNotFoundException;
@@ -110,6 +111,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(OccurrenceNotAssignableException.class)
 	ProblemDetail occurrenceNotAssignable(OccurrenceNotAssignableException ex, HttpServletRequest request) {
 		return problem(request, HttpStatus.CONFLICT, ex, "occurrence can't be assigned");
+	}
+
+	@ExceptionHandler(NotStartableException.class)
+	ProblemDetail notStartable(NotStartableException ex, HttpServletRequest request) {
+		return problem(request, HttpStatus.CONFLICT, ex, "can't be started");
 	}
 
 	@ExceptionHandler(InvalidAssigneeException.class)

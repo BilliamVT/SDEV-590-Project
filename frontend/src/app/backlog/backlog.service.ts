@@ -36,6 +36,16 @@ export class BacklogService {
     return this.http.put<BacklogItem>(`${this.url}/${id}/assignee`, { assigneeId });
   }
 
+  /** Marks the item in progress by me; returns it (BILLIAMVT-78). 409 if someone else started it. */
+  start(id: number): Observable<BacklogItem> {
+    return this.http.put<BacklogItem>(`${this.url}/${id}/progress`, {});
+  }
+
+  /** Not in progress any more; returns it (BILLIAMVT-78, and Undo for start). */
+  stop(id: number): Observable<BacklogItem> {
+    return this.http.delete<BacklogItem>(`${this.url}/${id}/progress`);
+  }
+
   delete(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`);
   }

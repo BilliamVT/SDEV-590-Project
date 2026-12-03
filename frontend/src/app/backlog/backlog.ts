@@ -287,6 +287,57 @@ export class Backlog {
     return { label: 'Undo', run: () => this.assign(before, before.assigneeId, false) };
   }
 
+  /** Who has it in progress (BILLIAMVT-78): a first name, "a member" while members load; null if nobody */
+  protected startedBy(item: BacklogItem): string | null {
+    if (item.startedById === null) {
+      return null;
+    }
+    const member = this.members()?.find((m) => m.id === item.startedById);
+    return member ? firstName(member.displayName) : 'a member';
+  }
+
+  /**
+   * In progress (BILLIAMVT-78), as on the week. Undo puts it back as it was; stopping someone
+   * else's start has no Undo, since starting again would be as me. If someone else started it
+   * first, the list reloads and says who.
+   */
+  protected setProgress(item: BacklogItem, start: boolean, offerUndo = true): void {
+    const id = item.id;
+    this.menuOpen.set(null);
+    this.notice.set(null);
+    this.itemErrors.update((errors) => removeError(errors, id));
+    this.saving.update((ids) => new Set(ids).add(id));
+    (start ? this.backlog.start(id) : this.backlog.stop(id)).subscribe({
+      next: (updated) => {
+        this.items.update((items) => items && items.map((i) => (i.id === id ? updated : i)));
+        this.saving.update((ids) => removeId(ids, id));
+        const undoable = offerUndo && (item.startedById === null || item.startedById === this.auth.user()?.id);
+        this.toast.show(
+          start ? `${updated.name} in progress.` : `${updated.name} not in progress.`,
+          undoable ? { label: 'Undo', run: () => this.setProgress(item, item.startedById !== null, false) } : undefined,
+        );
+        this.focusMore(id);
+      },
+      error: (err: unknown) => {
+        this.saving.update((ids) => removeId(ids, id));
+        if (err instanceof HttpErrorResponse && err.status === 409) {
+          this.reload(() => {
+            const now = this.items()?.find((i) => i.id === id);
+            const who = now ? this.startedBy(now) : null;
+            this.notice.set(
+              who ? `${who} already started ${item.name}. Your backlog is up to date.` : 'Your backlog has changed, so it\'s been updated.',
+            );
+            this.focusHeading();
+          });
+        } else if (isStale(err)) {
+          this.refreshAfterStale(item);
+        } else {
+          this.itemErrors.update((errors) => new Map(errors).set(id, errorMessage(err)));
+        }
+      },
+    });
+  }
+
   /** Asks first in an action sheet (BILLIAMVT-49; it used the browser's confirm before). */
   protected delete(item: BacklogItem): void {
     this.menuOpen.set(null);

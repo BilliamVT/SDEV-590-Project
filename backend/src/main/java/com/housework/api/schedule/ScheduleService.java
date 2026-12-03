@@ -221,6 +221,63 @@ public class ScheduleService {
 	}
 
 	/**
+	 * Marks a pending day in progress by the caller (BILLIAMVT-78). A one-off item's day is started
+	 * on its task, so it stays started in the backlog too; its task is locked first, then the day, as
+	 * edits do (decision record 0007). Starting it again is fine; someone else's start isn't
+	 * replaced (409), and nor is a done or skipped day or a deleted task's.
+	 */
+	@Transactional
+	public OccurrenceResponse start(long userId, long occurrenceId) {
+		return changeProgress(userId, occurrenceId, true);
+	}
+
+	/** Not in progress any more (BILLIAMVT-78), whoever started it: also Undo for {@link #start}. */
+	@Transactional
+	public OccurrenceResponse stop(long userId, long occurrenceId) {
+		return changeProgress(userId, occurrenceId, false);
+	}
+
+	private OccurrenceResponse changeProgress(long userId, long occurrenceId, boolean start) {
+		Household household = households.householdOf(userId);
+		Task item = occurrences.findScheduled(household.getId(), occurrenceId)
+			.filter(row -> row.oneOff())
+			.flatMap(row -> tasks.lockItem(household.getId(), row.taskId()))
+			.orElse(null);
+		Occurrence occurrence = occurrences.lockInHousehold(occurrenceId, household.getId())
+			.orElseThrow(OccurrenceNotFoundException::new);
+		Task task = item != null ? item
+				: tasks.findById(occurrence.getTaskId()).orElseThrow(OccurrenceNotFoundException::new);
+		if (start) {
+			if (occurrence.getStatus() != OccurrenceStatus.PENDING || task.isDeleted()) {
+				throw new NotStartableException("Only a day that isn't done or skipped can be started.");
+			}
+			Long startedBy = item != null ? item.getStartedBy() : occurrence.getStartedBy();
+			if (startedBy != null && startedBy != userId) {
+				throw new NotStartableException("Someone else already started this.");
+			}
+			Instant now = Instant.now(clock);
+			if (item != null) {
+				item.start(userId, now);
+			}
+			else {
+				occurrence.start(userId, now);
+			}
+		}
+		else if (item != null) {
+			item.stop();
+		}
+		else {
+			occurrence.stop();
+		}
+		occurrences.flush();
+		log.info("User {} {} occurrence {} of task {}", userId, start ? "started" : "stopped", occurrenceId,
+				task.getId());
+		return occurrences.findScheduled(household.getId(), occurrenceId)
+			.map(row -> OccurrenceResponse.from(row, today(household)))
+			.orElseThrow(OccurrenceNotFoundException::new);
+	}
+
+	/**
 	 * Moves the given overdue days to today (BILLIAMVT-62), as the week view's "Move to today".
 	 * A task gets at most one pending day today: if it already has one, its overdue days are
 	 * skipped; otherwise its latest overdue day moves and any older ones are skipped. All the days

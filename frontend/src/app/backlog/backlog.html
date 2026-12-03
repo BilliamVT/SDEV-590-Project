@@ -66,7 +66,10 @@
                   @if (minutes(item); as text) {
                     <span class="minutes">{{ text }}</span>
                   }
-                  @if (assignee(item); as name) {
+                  @if (startedBy(item); as name) {
+                    <!-- Who's on it (BILLIAMVT-78), in place of the assignee -->
+                    <span class="in-progress">In progress · {{ name }}</span>
+                  } @else if (assignee(item); as name) {
                     <!-- Who it's for; nothing for Anyone (BILLIAMVT-64) -->
                     <span class="assignee"><span class="visually-hidden">Assigned to </span>{{ name }}</span>
                   }
@@ -142,6 +145,15 @@
                     (click)="startAssign(item)"
                   >
                     Assign
+                  </button>
+                  <!-- In progress (BILLIAMVT-78) -->
+                  <button
+                    type="button"
+                    [attr.aria-label]="(item.startedById === null ? 'Mark in progress: ' : 'Not in progress: ') + item.name"
+                    [disabled]="saving().has(item.id)"
+                    (click)="setProgress(item, item.startedById === null)"
+                  >
+                    {{ item.startedById === null ? 'Mark in progress' : 'Not in progress' }}
                   </button>
                   <button
                     type="button"

@@ -37,6 +37,9 @@ export interface ScheduledOccurrence {
   color: TaskColor | null;
   /** The task counts from when it's done: marking this day done, or undoing it, moves its later days (BILLIAMVT-63) */
   afterDone: boolean;
+  /** Who has it in progress (BILLIAMVT-78); null if nobody, and always null once done or skipped */
+  startedById: number | null;
+  startedByName: string | null;
 }
 
 export interface Schedule {

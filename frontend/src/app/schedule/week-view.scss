@@ -222,6 +222,12 @@
     background: var(--color-text-muted);
     color: var(--color-background);
   }
+
+  // In progress (BILLIAMVT-78): half filled, on the way to done
+  .started & {
+    border-color: var(--color-primary);
+    background: linear-gradient(90deg, var(--color-primary) 50%, transparent 50%);
+  }
 }
 
 .more {
@@ -249,6 +255,12 @@
 // Who a pending day is assigned to (BILLIAMVT-64): the first name in the app's teal, quieter than
 // Overdue's pill so the two don't compete
 .assignee {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+// Who has a day in progress (BILLIAMVT-78): the assignee's teal, with the words saying what it means
+.in-progress {
   color: var(--color-primary);
   font-weight: 600;
 }

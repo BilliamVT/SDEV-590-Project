@@ -25,6 +25,7 @@ The home page shows the household's week, Sunday to Saturday, with today marked 
 - **Move**: a day picker in an action sheet (BILLIAMVT-56), from today up to 2 years ahead. The way to move a day without dragging (WCAG 2.2 SC 2.5.7).
 - **Assign**: see [Assigning](#assigning).
 - **Done by…** (BILLIAMVT-75), when the household has more than one member: an action sheet of the members (you first, and chosen) that marks the day done by the one picked, for when one person checks off what another did. The toast ("Vacuum done by Sam.") offers Undo. A day already done by someone else stays as it was, and the week reloads with a notice.
+- **Mark in progress** / **Not in progress**: see [In progress](#in-progress).
 - **Skip**.
 - **Delete**, which asks first and removes only that day of a recurring task. For a one-off item it deletes the item and all its days; **Back to backlog** removes just the day.
 
@@ -43,7 +44,7 @@ The home page shows the household's week, Sunday to Saturday, with today marked 
 - A day moved this way counts on today in the usage query, not as missed on its old day.
 
 **Everyone / Mine** (BILLIAMVT-66). A switch above the week, shown only when the household has more than one member.
-- Mine shows days assigned to me or to Anyone (still mine to pick up), and days I did or skipped. A day with only other members' tasks says "Nothing for you".
+- Mine shows days assigned to me or to Anyone (still mine to pick up), days I started, and days I did or skipped. A day with only other members' tasks says "Nothing for you".
 - The choice is remembered on that phone (`localStorage`, key `housework.weekFilter`); if storage is blocked it still works until a reload.
 
 **Changes from other phones** ([decision 0007](decisions/0007-stale-screens-and-concurrent-changes.md))
@@ -52,6 +53,17 @@ The home page shows the household's week, Sunday to Saturday, with today marked 
 - Changes lock the rows they touch, so two members changing the same thing at once don't overwrite each other.
 
 **Confirmations and notices.** Confirmations (toasts) go away on their own; notices that explain something unexpected stay on the page.
+
+### In progress
+
+(BILLIAMVT-78) For longer jobs, so the household can see someone has started one.
+- **Mark in progress** in a pending day's ⋯ menu, or a backlog item's, marks it started by you. The circle is half filled, and "In progress · Sam" shows under the name in place of the assignee. Tapping the circle still marks it done.
+- A recurring task's day is started on its own, since the next time it's due hasn't started. A one-off item is started as a whole: it stays in progress in the backlog, once it's put on a day, and if it goes back to the backlog.
+- Otherwise it's an ordinary pending day: it can be moved, assigned or moved to today, and still shows Overdue. Editing the task keeps a started day, as it keeps a moved one.
+- Marking it done or skipped shows who did it instead; undoing that puts it back in progress.
+- **Not in progress** stops it, whoever started it. The toast offers Undo, except after stopping someone else's start, since Undo can only start it as you.
+- If someone else already started it, nothing changes and the notice says who ("Sam already started Vacuum."). Starting doesn't assign it; Mine shows days you started.
+- Leaving the household or deleting your account stops what you'd started.
 
 ## Tasks
 
@@ -104,6 +116,7 @@ One-off jobs with no set day, under the week.
 - The ⋯ menu has:
   - **Mark done**: on a day up to today, with a **Done by** choice when the household has more than one member (BILLIAMVT-75). For logging a one-off after the fact.
   - **Assign**: who it's for, in the same action sheet as the week, with Undo (BILLIAMVT-64). Once it's put on a day, the day follows it.
+  - **Mark in progress** / **Not in progress**: see [In progress](#in-progress).
   - **Delete**.
 
 ## Household
@@ -171,20 +184,24 @@ Every endpoint except register, login and `/actuator/health` needs the token. Da
 | `POST /api/tasks/{id}/pause`, `/resume` | Pause or resume it |
 | `DELETE /api/tasks/{id}` | Delete it |
 | **The week** | |
-| `GET /api/schedule?from=…&to=…` | Generates what the range needs and returns its days, with task names and an `overdue` flag |
+| `GET /api/schedule?from=…&to=…` | Generates what the range needs and returns its days, with task names, an `overdue` flag and who started each (`startedById`, `startedByName`) |
 | `PUT /api/occurrences/{id}/status` | Done, skipped or pending: `{"status": "DONE"}`, optional `doneById` (a household member; 400 otherwise) |
 | `PUT /api/occurrences/{id}/date` | Move a day: `{"date": "…"}` |
 | `PUT /api/occurrences/{id}/assignee` | Assign a day: `{"assigneeId": 2}`, or `null` for Anyone |
 | `DELETE /api/occurrences/{id}/assignee` | The day follows its task's assignee again |
+| `PUT /api/occurrences/{id}/progress` | Mark a day in progress by me (409 if someone else started it) |
+| `DELETE /api/occurrences/{id}/progress` | Not in progress any more |
 | `DELETE /api/occurrences/{id}` | Delete a day (a backlog item's day goes back to the backlog) |
 | `POST /api/occurrences/roll-forward` | Move to today: `{"ids": [...]}` |
 | `POST /api/occurrences/roll-forward/undo` | Undo it: `moved` (id and old date) and `skipped` ids |
 | **Backlog** | |
-| `GET /api/backlog` | The backlog, with `assigneeId` and `color` |
+| `GET /api/backlog` | The backlog, with `assigneeId`, `color` and `startedById` |
 | `POST /api/backlog` | Add an item: `name`, optional `estimatedMinutes`, `color`, `assigneeId`, and `date` to put it straight on a day |
 | `PUT /api/backlog/{id}/schedule` | Put it on a day: `{"date": "…"}` |
 | `POST /api/backlog/{id}/done` | Mark it done on a day: `date`, optional `doneById` |
 | `PUT /api/backlog/{id}/assignee` | Who it's for: `{"assigneeId": 2}` or `null` |
+| `PUT /api/backlog/{id}/progress` | Mark it in progress by me (409 if someone else started it) |
+| `DELETE /api/backlog/{id}/progress` | Not in progress any more |
 | `DELETE /api/backlog/{id}` | Delete it and all its days |
 
-**Where it's stored.** Assignees: `task.assigned_to`, `occurrence.assigned_to` and `assignment_set` (V5). Colors: `task.color` (V6). Count from when it's done: `task.repeat_after_done`, `anchor_before_done`, `anchored_by` (V7).
+**Where it's stored.** Assignees: `task.assigned_to`, `occurrence.assigned_to` and `assignment_set` (V5). Colors: `task.color` (V6). Count from when it's done: `task.repeat_after_done`, `anchor_before_done`, `anchored_by` (V7). In progress: `occurrence.started_by`/`started_at` for a recurring task's day, `task.started_by`/`started_at` for a one-off item (V8).

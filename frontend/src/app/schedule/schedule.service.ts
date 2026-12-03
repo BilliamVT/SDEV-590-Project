@@ -47,6 +47,16 @@ export class ScheduleService {
     return this.http.delete<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/assignee`);
   }
 
+  /** Marks a day in progress by me; returns it (BILLIAMVT-78). 409 if someone else started it. */
+  start(id: number): Observable<ScheduledOccurrence> {
+    return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/progress`, {});
+  }
+
+  /** Not in progress any more; returns it (BILLIAMVT-78, and Undo for start). */
+  stop(id: number): Observable<ScheduledOccurrence> {
+    return this.http.delete<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/progress`);
+  }
+
   /** Deletes one occurrence for good (BILLIAMVT-25). */
   delete(id: number): Observable<void> {
     return this.http.delete<void>(`${environment.apiUrl}/api/occurrences/${id}`);

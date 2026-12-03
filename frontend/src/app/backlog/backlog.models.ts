@@ -9,6 +9,8 @@ export interface BacklogItem {
   assigneeId: number | null;
   /** The item's color, or null (BILLIAMVT-65) */
   color: TaskColor | null;
+  /** Who has it in progress, or null; it stays started once put on a day (BILLIAMVT-78) */
+  startedById: number | null;
 }
 
 export interface CreateItemRequest {
