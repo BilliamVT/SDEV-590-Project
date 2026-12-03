@@ -24,54 +24,37 @@ public final class BacklogDtos {
 			@Min(1) @Max(1440) Integer estimatedMinutes,
 			/** Optional; today (the household's) up to 2 years ahead */
 			LocalDate date,
-			/** Before BILLIAMVT-77: one member, or null for Anyone (BILLIAMVT-64); used if assigneeIds is null */
-			Long assigneeId,
+			/** Household members (BILLIAMVT-64, 77); empty or left out for Anyone */
+			List<Long> assigneeIds,
 			/** Optional; null for none (BILLIAMVT-65) */
-			TaskColor color,
-			/** Household members (BILLIAMVT-77); empty for Anyone */
-			List<Long> assigneeIds) {
+			TaskColor color) {
 
 		public List<Long> assignees() {
-			return BacklogDtos.assignees(assigneeIds, assigneeId);
+			return BacklogDtos.assignees(assigneeIds);
 		}
 
 	}
 
 	/** The day to schedule an item on, or the day it was done. */
 	public record DayRequest(@NotNull LocalDate date,
-			/** Before BILLIAMVT-77: one member who did it, if not the caller (BILLIAMVT-75) */
-			Long doneById,
-			/** For done: everyone who did it (BILLIAMVT-77); null for the caller */
+			/** For done: everyone who did it (BILLIAMVT-75, 77); left out for the caller alone */
 			List<Long> doneByIds) {
-
-		/** Everyone who did it, or null for the caller. */
-		public List<Long> doneBy() {
-			if (doneByIds != null) {
-				return doneByIds;
-			}
-			return doneById == null ? null : List.of(doneById);
-		}
-
 	}
 
 	/**
-	 * PUT /api/backlog/{id}/assignee: household members, empty for Anyone (BILLIAMVT-77); or before
-	 * that one member, null for Anyone (BILLIAMVT-64).
+	 * PUT /api/backlog/{id}/assignee: household members, empty for Anyone (BILLIAMVT-64, 77).
 	 */
-	public record AssignRequest(List<Long> assigneeIds, Long assigneeId) {
+	public record AssignRequest(List<Long> assigneeIds) {
 
 		public List<Long> assignees() {
-			return BacklogDtos.assignees(assigneeIds, assigneeId);
+			return BacklogDtos.assignees(assigneeIds);
 		}
 
 	}
 
-	/** The new list field if sent, else the old single one; empty for Anyone. */
-	static List<Long> assignees(List<Long> assigneeIds, Long assigneeId) {
-		if (assigneeIds != null) {
-			return assigneeIds;
-		}
-		return assigneeId == null ? List.of() : List.of(assigneeId);
+	/** Empty, or left out, for Anyone. */
+	static List<Long> assignees(List<Long> assigneeIds) {
+		return assigneeIds == null ? List.of() : assigneeIds;
 	}
 
 	/**

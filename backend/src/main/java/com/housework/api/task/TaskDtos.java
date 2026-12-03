@@ -37,24 +37,19 @@ public final class TaskDtos {
 			LocalDate startsOn,
 			/** Optional; up to a full day */
 			@Min(1) @Max(1440) Integer estimatedMinutes,
-			/** Before BILLIAMVT-77: one member, or null for Anyone (BILLIAMVT-64); used if assigneeIds is null */
-			Long assigneeId,
+			/** Household members (BILLIAMVT-64, 77); empty or left out for Anyone */
+			List<Long> assigneeIds,
 			/** Optional; null for none (BILLIAMVT-65) */
 			TaskColor color,
 			/**
 			 * Count from when it's done (BILLIAMVT-63): only for every few days, weeks or months; null
 			 * or false for a fixed schedule
 			 */
-			Boolean afterDone,
-			/** Household members (BILLIAMVT-77); empty for Anyone */
-			List<Long> assigneeIds) {
+			Boolean afterDone) {
 
-		/** Who it's assigned to, from either field; empty for Anyone. */
+		/** Who it's assigned to; empty for Anyone. */
 		public List<Long> assignees() {
-			if (assigneeIds != null) {
-				return assigneeIds;
-			}
-			return assigneeId == null ? List.of() : List.of(assigneeId);
+			return assigneeIds == null ? List.of() : assigneeIds;
 		}
 
 	}

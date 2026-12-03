@@ -62,16 +62,8 @@ public final class ScheduleDtos {
 
 	/** PUT /api/occurrences/{id}/status: DONE, SKIPPED, or PENDING to undo (BILLIAMVT-25). */
 	public record StatusRequest(@NotNull OccurrenceStatus status,
-			/** With DONE: everyone who did it, if not just the caller (BILLIAMVT-77) */
-			List<Long> doneByIds,
-			/** With DONE: the one member who did it (BILLIAMVT-75); used when doneByIds is absent */
-			Long doneById) {
-
-		/** Who did it, as asked; null means the caller. */
-		public List<Long> doneBy() {
-			return doneByIds != null ? doneByIds : doneById != null ? List.of(doneById) : null;
-		}
-
+			/** With DONE: everyone who did it (BILLIAMVT-75, 77); left out for the caller alone */
+			List<Long> doneByIds) {
 	}
 
 	/** PUT /api/occurrences/{id}/date: the day to move it to (BILLIAMVT-27). */
@@ -99,12 +91,12 @@ public final class ScheduleDtos {
 
 	/**
 	 * PUT /api/occurrences/{id}/assignee: household members, or none for Anyone (BILLIAMVT-64, 77).
-	 * {@code assigneeId} is the one-member form, used when {@code assigneeIds} is absent.
 	 */
-	public record AssignRequest(List<Long> assigneeIds, Long assigneeId) {
+	public record AssignRequest(List<Long> assigneeIds) {
 
+		/** Empty, or left out, for Anyone. */
 		public List<Long> assignees() {
-			return assigneeIds != null ? assigneeIds : assigneeId != null ? List.of(assigneeId) : List.of();
+			return assigneeIds == null ? List.of() : assigneeIds;
 		}
 
 	}
