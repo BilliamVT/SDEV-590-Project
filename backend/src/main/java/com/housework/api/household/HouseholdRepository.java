@@ -13,18 +13,22 @@ public interface HouseholdRepository extends JpaRepository<Household, Long> {
 
 	boolean existsByInviteCode(String inviteCode);
 
-	/** Takes a member who left off the household's tasks: they go back to Anyone (BILLIAMVT-64). */
+	/** Takes a member who left off the household's tasks (BILLIAMVT-64, several since BILLIAMVT-77). */
 	@Modifying
-	@Query(value = "update task set assigned_to = null where household_id = :householdId and assigned_to = :userId",
+	@Query(value = """
+			delete from task_assignee a
+			using task t
+			where t.id = a.task_id and t.household_id = :householdId and a.user_id = :userId""",
 			nativeQuery = true)
 	int unassignTasks(@Param("householdId") long householdId, @Param("userId") long userId);
 
-	/** The same for days given their own assignee; they stay set, now to Anyone. */
+	/** The same for days given their own assignees; they stay set, to whoever is left or Anyone. */
 	@Modifying
 	@Query(value = """
-			update occurrence o set assigned_to = null
-			from task t
-			where t.id = o.task_id and t.household_id = :householdId and o.assigned_to = :userId""",
+			delete from occurrence_assignee a
+			using occurrence o, task t
+			where o.id = a.occurrence_id and t.id = o.task_id
+			and t.household_id = :householdId and a.user_id = :userId""",
 			nativeQuery = true)
 	int unassignOccurrences(@Param("householdId") long householdId, @Param("userId") long userId);
 

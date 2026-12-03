@@ -75,9 +75,9 @@ class TaskManagementTests {
 
 		assertThat(JsonPath.<List<String>>read(body(result), "$[*].name")).containsExactly("Dishes", "Gutters", "Vacuum");
 		assertThat(text(result, "$[0].lastDone.date")).isEqualTo(today.minusDays(3).toString());
-		assertThat(text(result, "$[0].lastDone.byName")).isEqualTo("Pat");
+		assertThat(JsonPath.<List<String>>read(body(result), "$[0].lastDone.byNames")).containsExactly("Pat");
 		assertThat(text(result, "$[1].lastDone.date")).isEqualTo(today.minusMonths(2).toString());
-		assertThat(JsonPath.<Object>read(body(result), "$[1].lastDone.byName")).isNull();
+		assertThat(JsonPath.<List<String>>read(body(result), "$[1].lastDone.byNames")).isEmpty();
 		// Never done
 		assertThat(JsonPath.<Object>read(body(result), "$[2].lastDone")).isNull();
 
@@ -244,6 +244,13 @@ class TaskManagementTests {
 				values (?, ?, ?, ?, ?, now())""")
 			.params(taskId, date, date, status, by)
 			.update();
+		if ("DONE".equals(status) && by != null) {
+			jdbc.sql("""
+					insert into occurrence_done_by (occurrence_id, user_id)
+					select id, ? from occurrence where task_id = ? and original_date = ?""")
+				.params(by, taskId, date)
+				.update();
+		}
 	}
 
 	private List<LocalDate> dates(long taskId) {

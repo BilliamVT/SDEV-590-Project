@@ -26,14 +26,15 @@ export class BacklogService {
   }
 
   /** Marks the item done on today or an earlier day. */
-  done(id: number, date: string, doneById?: number): Observable<void> {
-    // doneById: done by another household member (BILLIAMVT-75); left out for the caller
-    return this.http.post<void>(`${this.url}/${id}/done`, doneById !== undefined ? { date, doneById } : { date });
+  done(id: number, date: string, doneByIds?: number[]): Observable<void> {
+    // doneByIds: everyone who did it (BILLIAMVT-75, BILLIAMVT-77); left out for the caller alone
+    return this.http.post<void>(`${this.url}/${id}/done`, doneByIds !== undefined ? { date, doneByIds } : { date });
   }
 
   /** Who the item is for, or Anyone with null; returns it (BILLIAMVT-64). */
-  assign(id: number, assigneeId: number | null): Observable<BacklogItem> {
-    return this.http.put<BacklogItem>(`${this.url}/${id}/assignee`, { assigneeId });
+  /** Empty for Anyone (BILLIAMVT-64, several since BILLIAMVT-77) */
+  assign(id: number, assigneeIds: number[]): Observable<BacklogItem> {
+    return this.http.put<BacklogItem>(`${this.url}/${id}/assignee`, { assigneeIds });
   }
 
   /** Marks the item in progress by me; returns it (BILLIAMVT-78). 409 if someone else started it. */

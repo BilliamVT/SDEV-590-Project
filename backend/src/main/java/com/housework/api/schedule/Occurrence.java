@@ -2,13 +2,20 @@ package com.housework.api.schedule;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -39,8 +46,20 @@ public class Occurrence {
 
 	private Instant completedAt;
 
-	/** This day's own assignee (BILLIAMVT-64), used once assignmentSet is true; null means Anyone. */
-	private Long assignedTo;
+	/** Everyone who did a done day, each getting credit (BILLIAMVT-75, 77; V9); empty otherwise. */
+	@ElementCollection
+	@CollectionTable(name = "occurrence_done_by", joinColumns = @JoinColumn(name = "occurrence_id"))
+	@Column(name = "user_id")
+	private Set<Long> doneBy = new HashSet<>();
+
+	/**
+	 * This day's own assignees (BILLIAMVT-64, 77), used once assignmentSet is true; none means
+	 * Anyone.
+	 */
+	@ElementCollection
+	@CollectionTable(name = "occurrence_assignee", joinColumns = @JoinColumn(name = "occurrence_id"))
+	@Column(name = "user_id")
+	private Set<Long> assignees = new HashSet<>();
 
 	/** False: the day follows its task's assignee. */
 	private boolean assignmentSet;
@@ -80,17 +99,18 @@ public class Occurrence {
 	}
 
 	/**
-	 * Gives this day its own assignee, or Anyone with null (BILLIAMVT-64). From then on the
+	 * Gives this day its own assignees, or Anyone with none (BILLIAMVT-64, 77). From then on the
 	 * task's assignee doesn't apply to it, and regenerating the task keeps it (deleteReplaceable).
 	 */
-	void assignTo(Long userId) {
-		assignedTo = userId;
+	void assignTo(Collection<Long> userIds) {
+		assignees.clear();
+		assignees.addAll(userIds);
 		assignmentSet = true;
 	}
 
 	/** Back to following its task's assignee (BILLIAMVT-64, Undo). */
 	void followTask() {
-		assignedTo = null;
+		assignees.clear();
 		assignmentSet = false;
 	}
 
@@ -115,14 +135,26 @@ public class Occurrence {
 		scheduledDate = date;
 	}
 
-	/** Done or skipped records who and when; back to pending (undo) clears them. Same status: no change. */
-	void changeStatus(OccurrenceStatus newStatus, long userId, Instant now) {
+	/**
+	 * Done or skipped records who marked it and when; back to pending (undo) clears them. A done day
+	 * also records everyone who did it ({@code doneBy}, BILLIAMVT-77). Same status: no change.
+	 */
+	void changeStatus(OccurrenceStatus newStatus, long userId, Collection<Long> doneBy, Instant now) {
 		if (newStatus == status) {
 			return;
 		}
 		status = newStatus;
 		completedBy = newStatus == OccurrenceStatus.PENDING ? null : userId;
 		completedAt = newStatus == OccurrenceStatus.PENDING ? null : now;
+		this.doneBy.clear();
+		if (newStatus == OccurrenceStatus.DONE) {
+			this.doneBy.addAll(doneBy);
+		}
+	}
+
+	/** As above; a done day is done by the caller alone. */
+	void changeStatus(OccurrenceStatus newStatus, long userId, Instant now) {
+		changeStatus(newStatus, userId, Set.of(userId), now);
 	}
 
 }

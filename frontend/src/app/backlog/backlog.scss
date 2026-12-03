@@ -96,3 +96,15 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
+
+// Done by in the Mark done picker (BILLIAMVT-77): a checkbox row per member
+.done-by {
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    padding: 0;
+    font-weight: 600;
+  }
+}

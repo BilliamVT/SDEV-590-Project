@@ -18,7 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.housework.api.household.Household;
+import com.housework.api.household.HouseholdDtos.MemberResponse;
 import com.housework.api.household.HouseholdService;
+import com.housework.api.schedule.OccurrencePeople;
 import com.housework.api.schedule.OccurrenceRepository;
 import com.housework.api.schedule.ScheduleGenerator;
 import com.housework.api.task.TaskDtos.CreateTaskRequest;
@@ -49,10 +51,13 @@ public class TaskService {
 
 	private final OccurrenceRepository occurrences;
 
+	private final OccurrencePeople people;
+
 	private final Clock clock;
 
 	TaskService(TaskRepository tasks, HouseholdService households, ScheduleGenerator schedule,
-			OccurrenceRepository occurrences, Clock clock) {
+			OccurrenceRepository occurrences, OccurrencePeople people, Clock clock) {
+		this.people = people;
 		this.tasks = tasks;
 		this.households = households;
 		this.schedule = schedule;
@@ -65,12 +70,12 @@ public class TaskService {
 		Household household = households.householdOf(userId);
 		LocalDate today = today(household);
 		Schedule schedule = schedule(request, today);
-		households.checkMember(household.getId(), request.assigneeId());
+		List<Long> assignees = households.members(household.getId(), request.assignees());
 		boolean afterDone = afterDone(request);
 		Task task = new Task(household.getId(), request.name().strip(), schedule.rule(), schedule.startsOn(),
 				request.estimatedMinutes());
 		task.setRepeatAfterDone(afterDone);
-		task.assignTo(request.assigneeId());
+		task.assignTo(assignees);
 		task.setColor(request.color());
 		task = tasks.save(task);
 		log.info("User {} created task {} in household {}", userId, task.getId(), household.getId());
@@ -103,13 +108,13 @@ public class TaskService {
 		Household household = households.householdOf(userId);
 		Task task = task(household, taskId);
 		LocalDate today = today(household);
-		households.checkMember(household.getId(), request.assigneeId());
+		List<Long> assignees = households.members(household.getId(), request.assignees());
 		boolean afterDone = afterDone(request);
 		task.rename(request.name().strip(), request.estimatedMinutes());
 		// Turning it on or off doesn't move today's days: it applies from the next Done
 		task.setRepeatAfterDone(afterDone);
-		// Days given their own assignee keep it; the rest follow the task (V5)
-		task.assignTo(request.assigneeId());
+		// Days given their own assignees keep them; the rest follow the task (V5, V9)
+		task.assignTo(assignees);
 		task.setColor(request.color());
 		if (scheduleChanged(task, request)) {
 			Schedule schedule = schedule(request, today);
@@ -235,10 +240,15 @@ public class TaskService {
 		if (taskIds.isEmpty()) {
 			return Map.of();
 		}
-		return occurrences.findLastDone(taskIds)
-			.stream()
+		List<OccurrenceRepository.LastDoneRow> rows = occurrences.findLastDone(taskIds);
+		Map<Long, List<MemberResponse>> doneBy = people
+			.doneBy(rows.stream().map(OccurrenceRepository.LastDoneRow::getOccurrenceId).toList());
+		return rows.stream()
 			.collect(Collectors.toMap(OccurrenceRepository.LastDoneRow::getTaskId,
-					(row) -> new LastDone(row.getDate(), row.getByName())));
+					(row) -> new LastDone(row.getDate(), doneBy.getOrDefault(row.getOccurrenceId(), List.of())
+						.stream()
+						.map(MemberResponse::displayName)
+						.toList())));
 	}
 
 }

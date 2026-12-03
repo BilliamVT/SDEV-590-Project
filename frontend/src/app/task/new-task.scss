@@ -143,3 +143,20 @@ button[type='submit'] {
   margin: 0;
   font-size: var(--text-sm);
 }
+
+// Who it's assigned to (BILLIAMVT-77): a checkbox row per member, at touch size
+.assignees {
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .choice {
+    margin-top: 0;
+  }
+}

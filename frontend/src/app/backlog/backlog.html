@@ -110,16 +110,21 @@
                     />
                   </div>
                   @if (picking()!.action === 'done' && (members()?.length ?? 0) > 1) {
-                    <!-- Who did it, if not me (BILLIAMVT-75) -->
-                    <div class="field">
-                      <label [for]="'backlog-done-by-' + item.id">Done by</label>
-                      <select [id]="'backlog-done-by-' + item.id" (change)="setDoneBy($any($event.target).value)">
-                        <option value="">Me</option>
-                        @for (member of othersThanMe(); track member.id) {
-                          <option [value]="member.id">{{ member.displayName }}</option>
-                        }
-                      </select>
-                    </div>
+                    <!-- Who did it: me, someone else (BILLIAMVT-75) or several together (BILLIAMVT-77) -->
+                    <fieldset class="field done-by">
+                      <legend>Done by</legend>
+                      @for (member of membersMeFirst(); track member.id) {
+                        <label class="choice">
+                          <input
+                            type="checkbox"
+                            [name]="'backlog-done-by-' + item.id"
+                            [checked]="picking()!.doneByIds.includes(member.id)"
+                            (change)="toggleDoneBy(member.id)"
+                          />
+                          {{ member.id === myId() ? 'Me' : member.displayName }}
+                        </label>
+                      }
+                    </fieldset>
                   }
                   <p class="actions">
                     <button type="button" class="primary" [disabled]="saving().has(item.id)" (click)="confirm(item)">
@@ -200,13 +205,19 @@
       @if (pendingAssign()) {
         <fieldset class="assign-choices">
           <legend class="visually-hidden">Assigned to</legend>
+          <!-- One or more members (BILLIAMVT-77); none ticked is Anyone -->
           <label class="choice">
-            <input type="radio" name="backlog-assignee" [checked]="assignChoice() === null" (change)="assignChoice.set(null)" />
+            <input type="checkbox" name="backlog-assignee" [checked]="assignChoice().length === 0" (change)="assignChoice.set([])" />
             Anyone
           </label>
           @for (member of members() ?? []; track member.id) {
             <label class="choice">
-              <input type="radio" name="backlog-assignee" [checked]="assignChoice() === member.id" (change)="assignChoice.set(member.id)" />
+              <input
+                type="checkbox"
+                name="backlog-assignee"
+                [checked]="assignChoice().includes(member.id)"
+                (change)="assignChoice.set(toggled(assignChoice(), member.id))"
+              />
               {{ member.displayName }}
             </label>
           }

@@ -26,7 +26,7 @@ const savedTask = (request: CreateTaskRequest): Task => ({
   estimatedMinutes: request.estimatedMinutes ?? null,
   active: true,
   lastDone: null,
-  assigneeId: null,
+  assigneeIds: [],
   color: null,
   afterDone: false,
 });
@@ -95,23 +95,22 @@ describe('NewTask', () => {
       ],
     });
     const pickAssignee = async (element: HTMLElement, fixture: { whenStable: () => Promise<unknown> }, index: number) => {
-      const select = element.querySelector<HTMLSelectElement>('#task-assignee')!;
-      select.selectedIndex = index;
-      select.dispatchEvent(new Event('change'));
+      element.querySelectorAll<HTMLInputElement>('.assignees input')[index].click();
       await fixture.whenStable();
     };
 
     it("offers Anyone and the household's members, and sends the one picked", async () => {
       const { tasks, element, fixture, set, submit } = await render(undefined, withMembers());
-      const options = [...element.querySelectorAll('#task-assignee option')].map((o) => o.textContent?.trim());
+      const options = [...element.querySelectorAll('.assignees .choice')].map((o) => o.textContent?.trim());
       expect(options).toEqual(['Anyone', 'Pat Lee', 'Sam Ray']);
+      expect(element.querySelector<HTMLInputElement>('.assignees input')!.checked).toBe(true);
 
       await set('task-name', 'Vacuum');
       await set('task-frequency', 'DAILY');
       await pickAssignee(element, fixture, 2);
       await submit();
 
-      expect(tasks.create).toHaveBeenCalledWith({ name: 'Vacuum', frequency: 'DAILY', assigneeId: 2 });
+      expect(tasks.create).toHaveBeenCalledWith({ name: 'Vacuum', frequency: 'DAILY', assigneeIds: [2] });
     });
 
     it('assigns a one-time task too', async () => {
@@ -122,7 +121,7 @@ describe('NewTask', () => {
       await pickAssignee(element, fixture, 1);
       await submit();
 
-      expect(backlog.create).toHaveBeenCalledWith({ name: 'Vacuum', date: '2026-11-08', assigneeId: 1 });
+      expect(backlog.create).toHaveBeenCalledWith({ name: 'Vacuum', date: '2026-11-08', assigneeIds: [1] });
     });
   });
 

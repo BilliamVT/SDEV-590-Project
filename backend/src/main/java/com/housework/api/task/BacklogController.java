@@ -52,13 +52,13 @@ class BacklogController {
 	@PostMapping("/{id}/done")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void done(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody DayRequest request) {
-		backlog.done(userId(jwt), id, request.date(), request.doneById());
+		backlog.done(userId(jwt), id, request.date(), request.doneBy());
 	}
 
 	/** Who an open item is for, or Anyone; returns it (BILLIAMVT-64). */
 	@PutMapping("/{id}/assignee")
 	ItemResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @RequestBody AssignRequest request) {
-		return backlog.assign(userId(jwt), id, request.assigneeId());
+		return backlog.assign(userId(jwt), id, request.assignees());
 	}
 
 	/** Marks an open item in progress by the caller; returns it (BILLIAMVT-78). */

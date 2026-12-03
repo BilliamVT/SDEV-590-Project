@@ -62,6 +62,19 @@ class SchemaMigrationTests {
 	}
 
 	@Test
+	void deletingUserRemovesThemFromAssigneesAndWhoDidADay() {
+		jdbc.sql("insert into task_assignee (task_id, user_id) values (?, ?)").params(taskId, userId).update();
+		jdbc.sql("insert into occurrence_assignee (occurrence_id, user_id) values (?, ?)").params(occurrenceId, userId).update();
+		jdbc.sql("insert into occurrence_done_by (occurrence_id, user_id) values (?, ?)").params(occurrenceId, userId).update();
+
+		jdbc.sql("delete from app_user where id = ?").param(userId).update();
+
+		Integer left = jdbc.sql("select (select count(*) from task_assignee) + (select count(*) from occurrence_assignee)"
+				+ " + (select count(*) from occurrence_done_by)").query(Integer.class).single();
+		assertThat(left).isZero();
+	}
+
+	@Test
 	void householdCannotBeDeletedWhileItHasMembers() {
 		assertThatThrownBy(() -> jdbc.sql("delete from household where id = ?").param(householdId).update())
 			.isInstanceOf(DataIntegrityViolationException.class);

@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
-import { firstName } from '../household/household.models';
+import { firstName, firstNames, Member, toggled } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { Announcer } from '../shared/announcer';
 import { Toast, ToastAction } from '../shared/toast';
@@ -22,8 +22,8 @@ interface Picking {
   id: number;
   action: 'done' | 'schedule';
   date: string;
-  /** For done: who did it; null means me (BILLIAMVT-75) */
-  doneById: number | null;
+  /** For done: who did it, me ticked to start with (BILLIAMVT-75, several since BILLIAMVT-77) */
+  doneByIds: number[];
 }
 
 /**
@@ -86,7 +86,8 @@ export class Backlog {
   protected readonly pendingDelete = computed(() => this.items()?.find((i) => i.id === this.confirmingDelete()) ?? null);
   /** The item the assign sheet is open for, and the member chosen in it (null: Anyone) (BILLIAMVT-64) */
   protected readonly choosingAssign = signal<number | null>(null);
-  protected readonly assignChoice = signal<number | null>(null);
+  protected readonly assignChoice = signal<number[]>([]);
+  protected readonly toggled = toggled;
   protected readonly pendingAssign = computed(() => this.items()?.find((i) => i.id === this.choosingAssign()) ?? null);
   protected readonly assignMessage = computed(() => {
     const item = this.pendingAssign();
@@ -165,7 +166,8 @@ export class Backlog {
   protected pick(item: BacklogItem, action: Picking['action']): void {
     this.confirmingDelete.set(null);
     this.menuOpen.set(null);
-    this.picking.set({ id: item.id, action, date: this.today(), doneById: null });
+    const me = this.myId();
+    this.picking.set({ id: item.id, action, date: this.today(), doneByIds: me === null ? [] : [me] });
     this.notice.set(null);
     this.itemErrors.update((errors) => removeError(errors, item.id));
     // Straight to the day picker, which appeared under the row
@@ -176,9 +178,9 @@ export class Backlog {
     this.picking.update((picking) => picking && { ...picking, date });
   }
 
-  /** Done by another member (BILLIAMVT-75); the select's empty value is me. */
-  protected setDoneBy(value: string): void {
-    this.picking.update((picking) => picking && { ...picking, doneById: value ? Number(value) : null });
+  /** Ticks or unticks who did it (BILLIAMVT-75, BILLIAMVT-77). */
+  protected toggleDoneBy(id: number): void {
+    this.picking.update((picking) => picking && { ...picking, doneByIds: toggled(picking.doneByIds, id) });
   }
 
   protected cancel(): void {
@@ -198,15 +200,21 @@ export class Backlog {
       this.itemErrors.update((errors) => new Map(errors).set(item.id, 'Choose a day.'));
       return;
     }
+    if (picking.action === 'done' && picking.doneByIds.length === 0) {
+      this.itemErrors.update((errors) => new Map(errors).set(item.id, 'Pick who did it.'));
+      return;
+    }
+    const me = this.myId();
+    const justMe = picking.doneByIds.length === 1 && picking.doneByIds[0] === me;
     const request =
       picking.action === 'done'
-        ? picking.doneById === null
+        ? justMe
           ? this.backlog.done(item.id, picking.date)
-          : this.backlog.done(item.id, picking.date, picking.doneById)
+          : this.backlog.done(item.id, picking.date, picking.doneByIds)
         : this.backlog.schedule(item.id, picking.date);
     const message =
       picking.action === 'done'
-        ? `Marked "${item.name}" done on ${dayLabel(picking.date)}${doneByName(this.members(), picking.doneById)}.`
+        ? `Marked "${item.name}" done on ${dayLabel(picking.date)}${justMe ? '' : doneByNames(this.members(), picking.doneByIds)}.`
         : `"${item.name}" is on ${dayLabel(picking.date)}.`;
     this.run(item, request, () => {
       this.picking.set(null);
@@ -217,16 +225,23 @@ export class Backlog {
     });
   }
 
-  /** The other members, for Done by in the Mark done picker (BILLIAMVT-75) */
-  protected othersThanMe(): { id: number; displayName: string }[] {
-    const me = this.auth.user()?.id;
-    return (this.members() ?? []).filter((m) => m.id !== me);
+  protected myId(): number | null {
+    return this.auth.user()?.id ?? null;
   }
 
-  /** The assignee's first name (BILLIAMVT-64); null for Anyone, or while members are loading */
+  /** The members, me first, for Done by in the Mark done picker (BILLIAMVT-75) */
+  protected membersMeFirst(): Member[] {
+    const me = this.myId();
+    return [...(this.members() ?? [])].sort((a, b) => Number(b.id === me) - Number(a.id === me));
+  }
+
+  /**
+   * The assignees' first names, "Pat & Sam" (BILLIAMVT-64, BILLIAMVT-77); null for Anyone, or while
+   * members are loading
+   */
   protected assignee(item: BacklogItem): string | null {
-    const member = this.members()?.find((m) => m.id === item.assigneeId);
-    return member ? firstName(member.displayName) : null;
+    const members = (this.members() ?? []).filter((m) => item.assigneeIds.includes(m.id));
+    return firstNames(members) || null;
   }
 
   /** Assign in the ⋯ menu (BILLIAMVT-64): who the item is for, in an action sheet like the week view's. */
@@ -235,7 +250,7 @@ export class Backlog {
     this.picking.set(null);
     this.notice.set(null);
     this.itemErrors.update((errors) => removeError(errors, item.id));
-    this.assignChoice.set(item.assigneeId);
+    this.assignChoice.set([...item.assigneeIds]);
     this.choosingAssign.set(item.id);
   }
 
@@ -256,11 +271,11 @@ export class Backlog {
   }
 
   /** Sends the assignee; the item stays on the list with it. The toast offers Undo unless this is the undo. */
-  private assign(item: BacklogItem, assigneeId: number | null, offerUndo: boolean): void {
+  private assign(item: BacklogItem, assigneeIds: number[], offerUndo: boolean): void {
     const id = item.id;
     this.saving.update((ids) => new Set(ids).add(id));
     this.itemErrors.update((errors) => removeError(errors, id));
-    this.backlog.assign(id, assigneeId).subscribe({
+    this.backlog.assign(id, assigneeIds).subscribe({
       next: (assigned) => {
         this.items.update((items) => items && items.map((i) => (i.id === id ? assigned : i)));
         this.saving.update((ids) => removeId(ids, id));
@@ -284,7 +299,7 @@ export class Backlog {
   }
 
   private undoAssign(before: BacklogItem): ToastAction {
-    return { label: 'Undo', run: () => this.assign(before, before.assigneeId, false) };
+    return { label: 'Undo', run: () => this.assign(before, before.assigneeIds, false) };
   }
 
   /** Who has it in progress (BILLIAMVT-78): a first name, "a member" while members load; null if nobody */
@@ -453,8 +468,8 @@ function removeError(errors: ReadonlyMap<number, string>, id: number): Map<numbe
   return copy;
 }
 
-/** ", by Sam" when someone else did it (BILLIAMVT-75) */
-function doneByName(members: readonly { id: number; displayName: string }[] | null, id: number | null): string {
-  const member = id === null ? undefined : members?.find((m) => m.id === id);
-  return member ? `, by ${firstName(member.displayName)}` : '';
+/** ", by Sam" or ", by Pat & Sam" when it wasn't just me (BILLIAMVT-75, BILLIAMVT-77) */
+function doneByNames(members: readonly Member[] | null, ids: readonly number[]): string {
+  const names = firstNames(ids.map((id) => members?.find((m) => m.id === id)).filter((m) => m !== undefined));
+  return names ? `, by ${names}` : '';
 }

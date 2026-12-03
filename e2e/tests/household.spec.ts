@@ -3,6 +3,9 @@ import { type Browser, type Page, expect, test } from '@playwright/test';
 import { addBacklogItem, addTask, backlog, backlogItem, confirmSheet, createHousehold, expectHousehold, formReady, inviteCode, joinHousehold, joinHouseholdNamed, openMenu, openSettings, register, today } from './helpers';
 
 /** Pat creates a household and Sam joins it from another browser session, as on another phone. */
+/** The task form's Assigned to checkboxes (BILLIAMVT-77) */
+const assignedTo = (page: Page) => page.getByRole('group', { name: 'Assigned to' });
+
 async function patAndSam(page: Page, browser: Browser): Promise<Page> {
   await register(page, 'Pat');
   await createHousehold(page, 'Maple Street');
@@ -45,14 +48,15 @@ test('a task is assigned to a member, and one day to someone else', async ({ pag
   await formReady(taskName);
   await taskName.fill('Vacuum');
   await page.getByLabel('Repeats').selectOption({ label: 'Every day' });
-  await page.getByLabel('Assigned to').selectOption({ label: 'Sam' });
+  await assignedTo(page).getByRole('checkbox', { name: 'Sam' }).check();
   await page.getByRole('button', { name: 'Save task' }).click();
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Sam');
 
   // Pat takes today's
   await openMenu(today(page), 'Vacuum');
   await page.getByRole('button', { name: 'Assign: Vacuum' }).click();
-  await confirmSheet(page).getByRole('radio', { name: 'Pat' }).check();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).uncheck();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Pat' }).check();
   await confirmSheet(page).getByRole('button', { name: 'Assign' }).click();
   await expect(page.locator('.toast')).toContainText('Vacuum on');
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Pat');
@@ -63,7 +67,8 @@ test('a task is assigned to a member, and one day to someone else', async ({ pag
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Sam');
   await openMenu(today(page), 'Vacuum');
   await page.getByRole('button', { name: 'Assign: Vacuum' }).click();
-  await confirmSheet(page).getByRole('radio', { name: 'Pat' }).check();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).uncheck();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Pat' }).check();
   await confirmSheet(page).getByRole('button', { name: 'Assign' }).click();
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Pat');
 
@@ -73,7 +78,8 @@ test('a task is assigned to a member, and one day to someone else', async ({ pag
   await sam.getByRole('link', { name: 'Your tasks' }).click();
   await expect(sam.locator('.task').filter({ hasText: 'Vacuum' }).locator('.assignee')).toHaveText('Assigned to Sam');
   await sam.locator('.task').filter({ hasText: 'Vacuum' }).getByRole('link', { name: 'Edit' }).click();
-  await expect(sam.getByLabel('Assigned to').locator('option:checked')).toHaveText('Sam');
+  await expect(assignedTo(sam).getByRole('checkbox', { name: 'Sam' })).toBeChecked();
+  await expect(assignedTo(sam).getByRole('checkbox', { name: 'Pat' })).not.toBeChecked();
 
   // Done: who did it replaces who it was for
   await page.reload();
@@ -85,7 +91,7 @@ test('a task is assigned to a member, and one day to someone else', async ({ pag
   await addBacklogItem(page, 'Hang shelves');
   await openMenu(backlog(page), 'Hang shelves');
   await backlog(page).getByRole('button', { name: 'Assign: Hang shelves' }).click();
-  await confirmSheet(page).getByRole('radio', { name: 'Sam' }).check();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).check();
   await confirmSheet(page).getByRole('button', { name: 'Assign' }).click();
   await expect(backlogItem(page, 'Hang shelves').locator('.assignee')).toHaveText('Assigned to Sam');
   await backlog(page).getByRole('button', { name: 'Schedule Hang shelves' }).click();
@@ -105,7 +111,7 @@ test('Mine shows only my days and Anyone\'s, and is remembered (BILLIAMVT-66)', 
   await formReady(taskName);
   await taskName.fill('Dishes');
   await page.getByLabel('Repeats').selectOption({ label: 'Every day' });
-  await page.getByLabel('Assigned to').selectOption({ label: 'Sam' });
+  await assignedTo(page).getByRole('checkbox', { name: 'Sam' }).check();
   await page.getByRole('button', { name: 'Save task' }).click();
   await expect(today(page).getByText('Dishes')).toBeVisible();
 
@@ -136,8 +142,9 @@ test('a day can be marked done by another member, and a backlog item too (BILLIA
   // Pat checks off what Sam did
   await openMenu(today(page), 'Vacuum');
   await page.getByRole('button', { name: 'Done by: Vacuum' }).click();
-  await expect(confirmSheet(page).getByRole('radio', { name: 'Pat' })).toBeChecked();
-  await confirmSheet(page).getByRole('radio', { name: 'Sam' }).check();
+  await expect(confirmSheet(page).getByRole('checkbox', { name: 'Pat' })).toBeChecked();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Pat' }).uncheck();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).check();
   await confirmSheet(page).getByRole('button', { name: 'Mark done' }).click();
   await expect(page.locator('.toast')).toContainText('Vacuum done by Sam.');
   await expect(today(page).getByText('Done by Sam')).toBeVisible();
@@ -152,10 +159,46 @@ test('a day can be marked done by another member, and a backlog item too (BILLIA
   await addBacklogItem(page, 'Hang shelves');
   await openMenu(backlog(page), 'Hang shelves');
   await backlog(page).getByRole('button', { name: 'Mark done: Hang shelves' }).click();
-  await backlog(page).getByLabel('Done by').selectOption({ label: 'Sam' });
+  await backlog(page).getByRole('checkbox', { name: 'Me' }).uncheck();
+  await backlog(page).getByRole('checkbox', { name: 'Sam' }).check();
   await backlog(page).getByRole('button', { name: 'Mark done' }).click();
   await expect(page.locator('.toast')).toContainText('done on');
   await expect(page.locator('.toast')).toContainText(', by Sam.');
+  await sam.context().close();
+});
+
+/**
+ * More than one person on a job (BILLIAMVT-77): hanging shelves together, both get credit. Assigned
+ * to both, done by both, on Mine for each of them, and on Your tasks' "Last done".
+ */
+test('a task can be assigned to and done by several members together', async ({ page, browser }) => {
+  const sam = await patAndSam(page, browser);
+  await page.getByRole('link', { name: 'Housework Scheduler' }).click();
+  await page.getByRole('link', { name: 'Add a task' }).click();
+  const taskName = page.getByLabel('Task', { exact: true });
+  await formReady(taskName);
+  await taskName.fill('Shelves');
+  await page.getByLabel('Repeats').selectOption({ label: 'Every day' });
+  await assignedTo(page).getByRole('checkbox', { name: 'Pat' }).check();
+  await assignedTo(page).getByRole('checkbox', { name: 'Sam' }).check();
+  await expect(assignedTo(page).getByRole('checkbox', { name: 'Anyone' })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await expect(today(page).locator('.assignee')).toHaveText('Assigned to Pat & Sam');
+
+  // Done together
+  await openMenu(today(page), 'Shelves');
+  await page.getByRole('button', { name: 'Done by: Shelves' }).click();
+  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).check();
+  await confirmSheet(page).getByRole('button', { name: 'Mark done' }).click();
+  await expect(page.locator('.toast')).toContainText('Shelves done by Pat & Sam.');
+  await expect(today(page).getByText('Done by Pat & Sam')).toBeVisible();
+
+  // Sam sees it on Mine, and both names on Your tasks
+  await sam.reload();
+  await sam.getByRole('button', { name: 'Mine' }).click();
+  await expect(today(sam).getByText('Done by Pat & Sam')).toBeVisible();
+  await sam.getByRole('link', { name: 'Your tasks' }).click();
+  await expect(sam.locator('.task').filter({ hasText: 'Shelves' })).toContainText(/Last done .* by Pat & Sam/);
   await sam.context().close();
 });
 

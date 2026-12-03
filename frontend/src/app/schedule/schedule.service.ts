@@ -16,9 +16,9 @@ export class ScheduleService {
   }
 
   /** Done, skipped, or PENDING to undo; returns the updated occurrence (BILLIAMVT-25). */
-  changeStatus(id: number, status: OccurrenceStatus, doneById?: number): Observable<ScheduledOccurrence> {
-    // doneById: done by another household member (BILLIAMVT-75); left out for the caller
-    const body = doneById !== undefined ? { status, doneById } : { status };
+  changeStatus(id: number, status: OccurrenceStatus, doneByIds?: number[]): Observable<ScheduledOccurrence> {
+    // doneByIds: everyone who did it (BILLIAMVT-75, BILLIAMVT-77); left out for the caller alone
+    const body = doneByIds !== undefined ? { status, doneByIds } : { status };
     return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/status`, body);
   }
 
@@ -38,8 +38,9 @@ export class ScheduleService {
   }
 
   /** Gives one day its own assignee, or Anyone with null; returns it (BILLIAMVT-64). */
-  assign(id: number, assigneeId: number | null): Observable<ScheduledOccurrence> {
-    return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/assignee`, { assigneeId });
+  /** Empty for Anyone (BILLIAMVT-64, several since BILLIAMVT-77) */
+  assign(id: number, assigneeIds: number[]): Observable<ScheduledOccurrence> {
+    return this.http.put<ScheduledOccurrence>(`${environment.apiUrl}/api/occurrences/${id}/assignee`, { assigneeIds });
   }
 
   /** Clears one day's own assignee, so it follows its task again; returns it (BILLIAMVT-64, Undo). */
