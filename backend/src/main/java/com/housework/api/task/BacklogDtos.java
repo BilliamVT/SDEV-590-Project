@@ -1,6 +1,7 @@
 package com.housework.api.task;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,32 +24,67 @@ public final class BacklogDtos {
 			@Min(1) @Max(1440) Integer estimatedMinutes,
 			/** Optional; today (the household's) up to 2 years ahead */
 			LocalDate date,
-			/** A household member, or null for Anyone (BILLIAMVT-64) */
+			/** Before BILLIAMVT-77: one member, or null for Anyone (BILLIAMVT-64); used if assigneeIds is null */
 			Long assigneeId,
 			/** Optional; null for none (BILLIAMVT-65) */
-			TaskColor color) {
+			TaskColor color,
+			/** Household members (BILLIAMVT-77); empty for Anyone */
+			List<Long> assigneeIds) {
+
+		public List<Long> assignees() {
+			return BacklogDtos.assignees(assigneeIds, assigneeId);
+		}
+
 	}
 
 	/** The day to schedule an item on, or the day it was done. */
 	public record DayRequest(@NotNull LocalDate date,
-			/** For done: the household member who did it, if not the caller (BILLIAMVT-75) */
-			Long doneById) {
-	}
+			/** Before BILLIAMVT-77: one member who did it, if not the caller (BILLIAMVT-75) */
+			Long doneById,
+			/** For done: everyone who did it (BILLIAMVT-77); null for the caller */
+			List<Long> doneByIds) {
 
-	/** PUT /api/backlog/{id}/assignee: a household member, or null for Anyone (BILLIAMVT-64). */
-	public record AssignRequest(Long assigneeId) {
+		/** Everyone who did it, or null for the caller. */
+		public List<Long> doneBy() {
+			if (doneByIds != null) {
+				return doneByIds;
+			}
+			return doneById == null ? null : List.of(doneById);
+		}
+
 	}
 
 	/**
-	 * {@code color}: the item's color, or null (BILLIAMVT-65). {@code assigneeId}: who the item is for,
-	 * null for Anyone; its day follows it once scheduled (BILLIAMVT-64). {@code startedById}: who has it
+	 * PUT /api/backlog/{id}/assignee: household members, empty for Anyone (BILLIAMVT-77); or before
+	 * that one member, null for Anyone (BILLIAMVT-64).
+	 */
+	public record AssignRequest(List<Long> assigneeIds, Long assigneeId) {
+
+		public List<Long> assignees() {
+			return BacklogDtos.assignees(assigneeIds, assigneeId);
+		}
+
+	}
+
+	/** The new list field if sent, else the old single one; empty for Anyone. */
+	static List<Long> assignees(List<Long> assigneeIds, Long assigneeId) {
+		if (assigneeIds != null) {
+			return assigneeIds;
+		}
+		return assigneeId == null ? List.of() : List.of(assigneeId);
+	}
+
+	/**
+	 * {@code color}: the item's color, or null (BILLIAMVT-65). {@code assigneeIds}: who the item is for,
+	 * empty for Anyone (BILLIAMVT-77); its day follows it once scheduled (BILLIAMVT-64). {@code startedById}: who has it
 	 * in progress, or null (BILLIAMVT-78); it stays started once put on a day.
 	 */
-	public record ItemResponse(Long id, String name, Integer estimatedMinutes, Long assigneeId, TaskColor color,
+	public record ItemResponse(Long id, String name, Integer estimatedMinutes, List<Long> assigneeIds, TaskColor color,
 			Long startedById) {
 
 		static ItemResponse from(Task task) {
-			return new ItemResponse(task.getId(), task.getName(), task.getEstimatedMinutes(), task.getAssignedTo(),
+			return new ItemResponse(task.getId(), task.getName(), task.getEstimatedMinutes(),
+					task.getAssignees().stream().sorted().toList(),
 					task.getColor(), task.getStartedBy());
 		}
 

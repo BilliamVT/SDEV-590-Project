@@ -49,7 +49,7 @@ class ScheduleController {
 	@PutMapping("/api/occurrences/{id}/status")
 	OccurrenceResponse changeStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
 			@Valid @RequestBody StatusRequest request) {
-		return schedule.changeStatus(Long.parseLong(jwt.getSubject()), id, request.status(), request.doneById());
+		return schedule.changeStatus(Long.parseLong(jwt.getSubject()), id, request.status(), request.doneBy());
 	}
 
 	/**
@@ -82,7 +82,7 @@ class ScheduleController {
 	@PutMapping("/api/occurrences/{id}/assignee")
 	OccurrenceResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
 			@RequestBody AssignRequest request) {
-		return schedule.assign(Long.parseLong(jwt.getSubject()), id, request.assigneeId());
+		return schedule.assign(Long.parseLong(jwt.getSubject()), id, request.assignees());
 	}
 
 	/** Clears one day's own assignee, so it follows its task again; returns it (BILLIAMVT-64, Undo). */

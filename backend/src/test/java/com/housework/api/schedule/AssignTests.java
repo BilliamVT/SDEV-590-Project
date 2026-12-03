@@ -49,11 +49,11 @@ class AssignTests {
 		Member pat = register("pat@example.com", "Pat Lee");
 		long taskId = createDailyTask(pat.token(), pat.id());
 
-		assertThat(number(get(pat.token(), "/api/tasks/" + taskId), "$.assigneeId")).isEqualTo(pat.id());
+		assertThat(number(get(pat.token(), "/api/tasks/" + taskId), "$.assigneeIds[0]")).isEqualTo(pat.id());
 		MvcTestResult week = schedule(pat.token(), today, today.plusDays(2));
-		assertThat(JsonPath.<List<Integer>>read(body(week), "$.occurrences[*].assigneeId")).hasSize(3)
+		assertThat(JsonPath.<List<Integer>>read(body(week), "$.occurrences[*].assignees[0].id")).hasSize(3)
 			.allMatch(id -> id == pat.id());
-		assertThat(JsonPath.<List<String>>read(body(week), "$.occurrences[*].assigneeName")).containsOnly("Pat Lee");
+		assertThat(JsonPath.<List<String>>read(body(week), "$.occurrences[*].assignees[0].displayName")).containsOnly("Pat Lee");
 	}
 
 	@Test
@@ -61,9 +61,9 @@ class AssignTests {
 		Member pat = register("pat@example.com", "Pat");
 		long taskId = createDailyTask(pat.token(), null);
 
-		assertThat(JsonPath.<Object>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeId")).isNull();
-		assertThat(JsonPath.<Object>read(body(schedule(pat.token(), today, today)), "$.occurrences[0].assigneeId"))
-			.isNull();
+		assertThat(JsonPath.<List<?>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeIds")).isEmpty();
+		assertThat(JsonPath.<List<?>>read(body(schedule(pat.token(), today, today)), "$.occurrences[0].assignees"))
+			.isEmpty();
 	}
 
 	@Test
@@ -75,7 +75,7 @@ class AssignTests {
 
 		MvcTestResult assigned = assign(sam.token(), tomorrow, sam.id());
 		assertThat(assigned).hasStatusOk();
-		assertThat(text(assigned, "$.assigneeName")).isEqualTo("Sam");
+		assertThat(text(assigned, "$.assignees[0].displayName")).isEqualTo("Sam");
 
 		// Editing the task (assignee and schedule) rebuilds its days; the assigned one stays
 		edit(pat.token(), taskId, "{\"name\": \"Dishes\", \"frequency\": \"EVERY_N_DAYS\", \"interval\": 2, "
@@ -100,9 +100,9 @@ class AssignTests {
 		MvcTestResult result = assign(pat.token(), id, null);
 
 		assertThat(result).hasStatusOk();
-		assertThat(JsonPath.<Object>read(body(result), "$.assigneeId")).isNull();
-		assertThat(number(get(pat.token(), "/api/tasks/" + taskId), "$.assigneeId")).isEqualTo(pat.id());
-		assertThat(number(schedule(pat.token(), today.plusDays(1), today.plusDays(1)), "$.occurrences[0].assigneeId"))
+		assertThat(JsonPath.<List<?>>read(body(result), "$.assignees")).isEmpty();
+		assertThat(number(get(pat.token(), "/api/tasks/" + taskId), "$.assigneeIds[0]")).isEqualTo(pat.id());
+		assertThat(number(schedule(pat.token(), today.plusDays(1), today.plusDays(1)), "$.occurrences[0].assignees[0].id"))
 			.isEqualTo(pat.id());
 	}
 
@@ -120,7 +120,7 @@ class AssignTests {
 
 		MvcTestResult cleared = followTask(pat.token(), id);
 		assertThat(cleared).hasStatusOk();
-		assertThat(number(cleared, "$.assigneeId")).isEqualTo(pat.id());
+		assertThat(number(cleared, "$.assignees[0].id")).isEqualTo(pat.id());
 		assertThat(JsonPath.<Boolean>read(body(cleared), "$.assignmentSet")).isFalse();
 
 		// It follows the task again: reassigning the task now reaches this day too
@@ -150,7 +150,7 @@ class AssignTests {
 				"{\"name\": \"Vacuum\", \"date\": \"%s\", \"assigneeId\": %d}".formatted(today, pat.id()));
 
 		assertThat(added).hasStatus(201);
-		assertThat(number(schedule(pat.token(), today, today), "$.occurrences[0].assigneeId")).isEqualTo(pat.id());
+		assertThat(number(schedule(pat.token(), today, today), "$.occurrences[0].assignees[0].id")).isEqualTo(pat.id());
 	}
 
 	@Test
@@ -158,15 +158,15 @@ class AssignTests {
 		Member pat = register("pat@example.com", "Pat");
 		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
 		long itemId = number(post(pat.token(), "/api/backlog", "{\"name\": \"Hang shelves\"}"), "$.id");
-		assertThat(JsonPath.<Object>read(body(get(pat.token(), "/api/backlog")), "$[0].assigneeId")).isNull();
+		assertThat(JsonPath.<List<?>>read(body(get(pat.token(), "/api/backlog")), "$[0].assigneeIds")).isEmpty();
 
 		MvcTestResult assigned = assignItem(pat.token(), itemId, sam.id());
 		assertThat(assigned).hasStatusOk();
-		assertThat(number(assigned, "$.assigneeId")).isEqualTo(sam.id());
-		assertThat(number(get(pat.token(), "/api/backlog"), "$[0].assigneeId")).isEqualTo(sam.id());
+		assertThat(number(assigned, "$.assigneeIds[0]")).isEqualTo(sam.id());
+		assertThat(number(get(pat.token(), "/api/backlog"), "$[0].assigneeIds[0]")).isEqualTo(sam.id());
 
 		// Back to Anyone, then Sam again; scheduled, the day shows Sam
-		assertThat(JsonPath.<Object>read(body(assignItem(pat.token(), itemId, null)), "$.assigneeId")).isNull();
+		assertThat(JsonPath.<List<?>>read(body(assignItem(pat.token(), itemId, null)), "$.assigneeIds")).isEmpty();
 		assignItem(pat.token(), itemId, sam.id());
 		assertThat(mvc.put()
 			.uri("/api/backlog/{id}/schedule", itemId)
@@ -175,7 +175,7 @@ class AssignTests {
 			.content("{\"date\": \"%s\"}".formatted(today))).hasStatus(204);
 		entityManager.flush();
 		entityManager.clear();
-		assertThat(text(schedule(pat.token(), today, today), "$.occurrences[0].assigneeName")).isEqualTo("Sam");
+		assertThat(text(schedule(pat.token(), today, today), "$.occurrences[0].assignees[0].displayName")).isEqualTo("Sam");
 	}
 
 	@Test
@@ -266,7 +266,7 @@ class AssignTests {
 		join(sam.token(), inviteCode(casey.token()));
 		entityManager.clear();
 
-		assertThat(JsonPath.<Object>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeId")).isNull();
+		assertThat(JsonPath.<List<?>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeIds")).isEmpty();
 		assertThat(assigneesByOccurrence(schedule(pat.token(), today, today.plusDays(1)))).hasSize(2)
 			.allSatisfy((id, assignee) -> assertThat(assignee).isNull());
 	}
@@ -285,16 +285,81 @@ class AssignTests {
 			.content("{\"password\": \"correct-horse\"}")).hasStatus(204);
 		entityManager.clear();
 
-		assertThat(JsonPath.<Object>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeId")).isNull();
-		assertThat(JsonPath.<Object>read(body(schedule(pat.token(), today, today)), "$.occurrences[0].assigneeId"))
-			.isNull();
+		assertThat(JsonPath.<List<?>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeIds")).isEmpty();
+		assertThat(JsonPath.<List<?>>read(body(schedule(pat.token(), today, today)), "$.occurrences[0].assignees"))
+			.isEmpty();
 	}
 
-	/** Each day's assignee id, null for Anyone. */
+	@Test
+	void aTaskADayAndAnItemCanEachHaveSeveralAssignees() {
+		Member pat = register("pat@example.com", "Pat");
+		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
+		MvcTestResult created = post(pat.token(), "/api/tasks",
+				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeIds\": [%d, %d, %d]}"
+					.formatted(sam.id(), pat.id(), sam.id()));
+		assertThat(created).hasStatus(201);
+		long taskId = number(created, "$.id");
+		assertThat(JsonPath.<List<Integer>>read(body(created), "$.assigneeIds"))
+			.containsExactly((int) Math.min(pat.id(), sam.id()), (int) Math.max(pat.id(), sam.id()));
+		assertThat(JsonPath.<List<String>>read(body(schedule(pat.token(), today, today)),
+				"$.occurrences[0].assignees[*].displayName")).containsExactly("Pat", "Sam");
+
+		// One day just Sam, through the list field
+		long day = occurrenceId(taskId, today);
+		MvcTestResult assigned = mvc.put()
+			.uri("/api/occurrences/{id}/assignee", day)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + pat.token())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"assigneeIds\": [%d]}".formatted(sam.id()))
+			.exchange();
+		assertThat(JsonPath.<List<String>>read(body(assigned), "$.assignees[*].displayName")).containsExactly("Sam");
+
+		// An item for both
+		long itemId = number(post(pat.token(), "/api/backlog",
+				"{\"name\": \"Hang shelves\", \"assigneeIds\": [%d, %d]}".formatted(pat.id(), sam.id())), "$.id");
+		MvcTestResult item = mvc.put()
+			.uri("/api/backlog/{id}/assignee", itemId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + pat.token())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"assigneeIds\": []}")
+			.exchange();
+		assertThat(JsonPath.<List<?>>read(body(item), "$.assigneeIds")).isEmpty();
+	}
+
+	@Test
+	void aMemberWhoLeavesIsTakenOffButTheOthersStay() {
+		Member pat = register("pat@example.com", "Pat");
+		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
+		long taskId = number(post(pat.token(), "/api/tasks",
+				"{\"name\": \"Dishes\", \"frequency\": \"DAILY\", \"assigneeIds\": [%d, %d]}"
+					.formatted(pat.id(), sam.id())), "$.id");
+		Member casey = register("casey@example.com", "Casey");
+
+		join(sam.token(), inviteCode(casey.token()));
+		entityManager.clear();
+
+		assertThat(JsonPath.<List<Integer>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.assigneeIds"))
+			.containsExactly((int) pat.id());
+	}
+
+	@Test
+	void severalAssigneesMustAllBeMembers() {
+		Member pat = register("pat@example.com", "Pat");
+		Member blair = register("blair@example.com", "Blair");
+
+		assertThat(post(pat.token(), "/api/tasks", "{\"name\": \"Mop\", \"frequency\": \"DAILY\", \"assigneeIds\": [%d, %d]}"
+			.formatted(pat.id(), blair.id()))).hasStatus(400);
+		assertThat(post(pat.token(), "/api/backlog", "{\"name\": \"Mop\", \"assigneeIds\": [null]}")).hasStatus(400);
+	}
+
+	/** Each day's first assignee id, null for Anyone. */
 	private Map<Long, Object> assigneesByOccurrence(MvcTestResult schedule) {
 		Map<Long, Object> assignees = new HashMap<>();
 		List<Map<String, Object>> rows = JsonPath.read(body(schedule), "$.occurrences[*]");
-		rows.forEach(row -> assignees.put(((Number) row.get("id")).longValue(), row.get("assigneeId")));
+		rows.forEach(row -> {
+			List<Map<String, Object>> people = JsonPath.read(row, "$.assignees");
+			assignees.put(((Number) row.get("id")).longValue(), people.isEmpty() ? null : people.getFirst().get("id"));
+		});
 		return assignees;
 	}
 

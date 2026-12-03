@@ -74,14 +74,23 @@
     }
   }
 
-  <!-- Who's doing it (BILLIAMVT-64); single days can be changed later from the week's ⋯ menu -->
-  <label for="task-assignee">Assigned to</label>
-  <select id="task-assignee" formControlName="assigneeId">
-    <option [ngValue]="null">Anyone</option>
+  <!--
+    Who's doing it (BILLIAMVT-64): one or more members (BILLIAMVT-77), none ticked is Anyone.
+    Single days can be changed later from the week's ⋯ menu
+  -->
+  <fieldset class="assignees">
+    <legend>Assigned to</legend>
+    <label class="choice">
+      <input type="checkbox" [checked]="form.controls.assigneeIds.value!.length === 0" (change)="form.controls.assigneeIds.setValue([])" />
+      Anyone
+    </label>
     @for (member of members() ?? []; track member.id) {
-      <option [ngValue]="member.id">{{ member.displayName }}</option>
+      <label class="choice">
+        <input type="checkbox" [checked]="isAssigned(member.id)" (change)="toggleAssignee(member.id)" />
+        {{ member.displayName }}
+      </label>
     }
-  </select>
+  </fieldset>
 
   <!-- A color the household picks (BILLIAMVT-65): round swatches like the day toggles, each named for screen readers -->
   <fieldset class="colors">

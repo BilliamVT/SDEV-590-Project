@@ -118,7 +118,7 @@ class ConcurrentChangeTests {
 	@Test
 	void anItemMarkedDoneWhileSomeoneSchedulesItEndsUpOnOneDay() {
 		Member pat = member();
-		long itemId = backlogService.create(pat.id, new CreateItemRequest("Hang shelves", null, null, null, null)).id();
+		long itemId = backlogService.create(pat.id, new CreateItemRequest("Hang shelves", null, null, null, null, null)).id();
 
 		CompletableFuture<?> schedule = overlapping(() -> backlogService.done(pat.id, itemId, today),
 				() -> backlogService.schedule(pat.id, itemId, today.plusDays(3)));
@@ -157,7 +157,7 @@ class ConcurrentChangeTests {
 	void twoDaysOfAnAfterDoneTaskMarkedDoneAtOnceEndWithOneSchedule() {
 		Member pat = member();
 		long taskId = taskService.create(pat.id, new CreateTaskRequest("Water plants", Frequency.EVERY_N_DAYS, 3, null,
-				null, today.plusDays(1), null, null, null, true)).id();
+				null, today.plusDays(1), null, null, null, true, null)).id();
 		long first = occurrenceId(taskId, today.plusDays(1));
 		long second = occurrenceId(taskId, today.plusDays(4));
 
@@ -214,7 +214,7 @@ class ConcurrentChangeTests {
 	}
 
 	private void rename(Member member, long taskId, String name) {
-		taskService.update(member.id, taskId, new CreateTaskRequest(name, Frequency.DAILY, null, null, null, null, null, null, null, null));
+		taskService.update(member.id, taskId, new CreateTaskRequest(name, Frequency.DAILY, null, null, null, null, null, null, null, null, null));
 	}
 
 	private long pendingFrom(long taskId, LocalDate from) {

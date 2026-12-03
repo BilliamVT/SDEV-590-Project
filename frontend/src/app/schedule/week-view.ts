@@ -6,7 +6,7 @@ import { Observable, Subscription } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { BacklogService } from '../backlog/backlog.service';
-import { firstName } from '../household/household.models';
+import { firstName, firstNames, joinNames, toggled } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { Announcer } from '../shared/announcer';
 import { Toast, ToastAction } from '../shared/toast';
@@ -115,15 +115,20 @@ export class WeekView {
   /** The day the Move sheet is open for, and the day picked (BILLIAMVT-56) */
   protected readonly choosingMove = signal<number | null>(null);
   protected readonly moveDate = signal('');
-  /** The day the Assign sheet is open for, and who's picked: a member's id, or null for Anyone (BILLIAMVT-64) */
+  /**
+   * The day the Assign sheet is open for, and who's picked: members' ids, none for Anyone
+   * (BILLIAMVT-64, several since BILLIAMVT-77)
+   */
   protected readonly choosingAssign = signal<number | null>(null);
-  protected readonly assignChoice = signal<number | null>(null);
-  /** The day the Done by sheet is open for, and who's picked (BILLIAMVT-75) */
+  protected readonly assignChoice = signal<number[]>([]);
+  /** The day the Done by sheet is open for, and who's picked: one or more (BILLIAMVT-75, BILLIAMVT-77) */
   protected readonly choosingDoneBy = signal<number | null>(null);
-  protected readonly doneByChoice = signal<number | null>(null);
+  protected readonly doneByChoice = signal<number[]>([]);
   /** Who a day can be assigned to */
   protected readonly members = this.households.members;
   protected readonly firstName = firstName;
+  protected readonly firstNames = firstNames;
+  protected readonly toggled = toggled;
   /**
    * Says that an action found its day already changed, and the week was reloaded (BILLIAMVT-55).
    * Shown as a status message, so screen readers read it too; cleared by the next action.
@@ -284,6 +289,11 @@ export class WeekView {
   protected backToThisWeek(): void {
     this.go(this.thisWeek());
     focusLater(this.host, '#week-title');
+  }
+
+  /** "Pat Lee & Sam" on a done day (BILLIAMVT-77); everyone who did it may have left since */
+  protected doneByNames(occurrence: ScheduledOccurrence): string {
+    return joinNames(occurrence.doneBy.map((m) => m.displayName)) || 'a former member';
   }
 
   protected minutes(occurrence: ScheduledOccurrence): string | null {
@@ -516,7 +526,7 @@ export class WeekView {
     this.menuOpen.set(null);
     this.notice.set(null);
     this.itemErrors.update((errors) => removeError(errors, occurrence.id));
-    this.assignChoice.set(occurrence.assigneeId);
+    this.assignChoice.set(occurrence.assignees.map((m) => m.id));
     this.choosingAssign.set(occurrence.id);
   }
 
@@ -535,7 +545,7 @@ export class WeekView {
         );
         this.saving.update((ids) => removeId(ids, id));
         this.choosingAssign.set(null);
-        const who = assigned.assigneeName ? firstName(assigned.assigneeName) : 'Anyone';
+        const who = firstNames(assigned.assignees) || 'Anyone';
         this.toast.show(`${assigned.taskName} on ${dayLabel(assigned.date)}: ${who}.`, this.undoAssign(occurrence));
         this.focusMore(id);
       },
@@ -565,7 +575,7 @@ export class WeekView {
         this.itemErrors.update((errors) => removeError(errors, id));
         this.saving.update((ids) => new Set(ids).add(id));
         const request = before.assignmentSet
-          ? this.schedules.assign(id, before.assigneeId)
+          ? this.schedules.assign(id, before.assignees.map((m) => m.id))
           : this.schedules.followTask(id);
         request.subscribe({
           next: (back) => {
@@ -573,7 +583,7 @@ export class WeekView {
               (schedule) => schedule && { ...schedule, occurrences: schedule.occurrences.map((o) => (o.id === id ? back : o)) },
             );
             this.saving.update((ids) => removeId(ids, id));
-            const who = back.assigneeName ? firstName(back.assigneeName) : 'Anyone';
+            const who = firstNames(back.assignees) || 'Anyone';
             this.toast.show(`${back.taskName} on ${dayLabel(back.date)}: back to ${who}.`);
             // The Undo button is gone, so focus goes to the row's ⋯ button
             this.focusMore(id);
@@ -695,30 +705,38 @@ export class WeekView {
     return occurrence ? `Who did ${occurrence.taskName} on ${dayLabel(occurrence.date)}?` : '';
   });
 
-  /** Done by… in the ⋯ menu (BILLIAMVT-75): marks the day done by the member picked, me by default. */
+  /**
+   * Done by… in the ⋯ menu (BILLIAMVT-75): marks the day done by the members picked, me by default;
+   * several who did it together each get credit (BILLIAMVT-77).
+   */
   protected startDoneBy(occurrence: ScheduledOccurrence): void {
     this.menuOpen.set(null);
     this.notice.set(null);
     this.itemErrors.update((errors) => removeError(errors, occurrence.id));
-    this.doneByChoice.set(this.myId());
+    const me = this.myId();
+    this.doneByChoice.set(me === null ? [] : [me]);
     this.choosingDoneBy.set(occurrence.id);
   }
 
   protected confirmDoneBy(): void {
     const occurrence = this.pendingDoneBy();
     const by = this.doneByChoice();
-    if (!occurrence || by === null) {
+    if (!occurrence) {
       return;
     }
     const id = occurrence.id;
+    if (by.length === 0) {
+      this.itemErrors.update((errors) => new Map(errors).set(id, 'Pick who did it.'));
+      return;
+    }
     this.saving.update((ids) => new Set(ids).add(id));
     this.itemErrors.update((errors) => removeError(errors, id));
     this.schedules.changeStatus(id, 'DONE', by).subscribe({
       next: (updated) => {
         this.saving.update((ids) => removeId(ids, id));
         this.choosingDoneBy.set(null);
-        // Already done by someone else on another phone: nothing changed, so say so
-        if (updated.status === 'DONE' && updated.completedById !== by) {
+        // Already marked done on another phone: nothing changed, so say so
+        if (wasAlready(updated, 'DONE', this.myId())) {
           this.refreshAfterStale(changedMessage(updated, this.myId()));
           return;
         }
@@ -726,7 +744,7 @@ export class WeekView {
           (schedule) => schedule && { ...schedule, occurrences: schedule.occurrences.map((o) => (o.id === id ? updated : o)) },
         );
         this.changed.emit();
-        const who = updated.completedByName ? firstName(updated.completedByName) : 'them';
+        const who = joinNames(updated.doneBy.map((m) => firstName(m.displayName))) || 'them';
         this.toast.show(`${updated.taskName} done by ${who}.`, {
           label: 'Undo',
           run: () => this.setStatus(updated, 'PENDING'),
@@ -1003,14 +1021,19 @@ const STATUS_WORDS: Record<OccurrenceStatus, string> = {
 };
 
 /**
- * A day is mine when it's assigned to me or to Anyone (still mine to pick up), or I'm the one who
- * did or skipped it (BILLIAMVT-66), or started it (BILLIAMVT-78).
+ * A day is mine when it's assigned to me (among others) or to Anyone (still mine to pick up), or I
+ * did it (BILLIAMVT-66; with others, BILLIAMVT-77), skipped it, or started it (BILLIAMVT-78).
  */
 function isMine(occurrence: ScheduledOccurrence, me: number | null): boolean {
+  if (occurrence.assignees.length === 0) {
+    return true;
+  }
   return (
-    occurrence.assigneeId === null ||
-    occurrence.assigneeId === me ||
-    (me !== null && (occurrence.completedById === me || occurrence.startedById === me))
+    me !== null &&
+    (occurrence.assignees.some((m) => m.id === me) ||
+      occurrence.doneBy.some((m) => m.id === me) ||
+      (occurrence.status === 'SKIPPED' && occurrence.completedById === me) ||
+      occurrence.startedById === me)
   );
 }
 

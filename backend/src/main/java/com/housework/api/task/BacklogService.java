@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.housework.api.household.Household;
 import com.housework.api.household.HouseholdService;
+import com.housework.api.household.InvalidAssigneeException;
 import com.housework.api.schedule.OccurrenceRepository;
 import com.housework.api.schedule.NotStartableException;
 import com.housework.api.schedule.OccurrenceStatus;
@@ -66,9 +68,9 @@ public class BacklogService {
 		if (request.date() != null) {
 			checkScheduleDate(household, request.date());
 		}
-		households.checkMember(household.getId(), request.assigneeId());
+		List<Long> assignees = households.members(household.getId(), request.assignees());
 		Task item = new Task(household.getId(), request.name().strip(), null, null, request.estimatedMinutes());
-		item.assignTo(request.assigneeId());
+		item.assignTo(assignees);
 		item.setColor(request.color());
 		item = tasks.save(item);
 		if (request.date() != null) {
@@ -91,17 +93,17 @@ public class BacklogService {
 	}
 
 	/**
-	 * Sets who an open item is for, or Anyone with null (BILLIAMVT-64); once it's put on a day, the
+	 * Sets who an open item is for, or Anyone with none (BILLIAMVT-64, several since BILLIAMVT-77); once it's put on a day, the
 	 * day follows it. An item already on the schedule is assigned from the week view instead (404).
 	 */
 	@Transactional
-	public ItemResponse assign(long userId, long itemId, Long assigneeId) {
+	public ItemResponse assign(long userId, long itemId, Collection<Long> assigneeIds) {
 		Household household = households.householdOf(userId);
 		Task item = openItem(household, itemId);
-		households.checkMember(household.getId(), assigneeId);
-		item.assignTo(assigneeId);
+		List<Long> ids = households.members(household.getId(), assigneeIds);
+		item.assignTo(ids);
 		log.info("User {} assigned backlog item {} to {}", userId, item.getId(),
-				assigneeId == null ? "anyone" : "user " + assigneeId);
+				ids.isEmpty() ? "anyone" : "users " + ids);
 		return ItemResponse.from(item);
 	}
 
@@ -148,17 +150,25 @@ public class BacklogService {
 		done(userId, itemId, date, null);
 	}
 
-	/** As above; {@code doneById} is the household member who did it, if not the caller (BILLIAMVT-75). */
+	/**
+	 * As above; {@code doneBy} is everyone who did it (BILLIAMVT-75, several since BILLIAMVT-77), or
+	 * null for the caller. Each gets credit; the caller is still who marked it.
+	 */
 	@Transactional
-	public void done(long userId, long itemId, LocalDate date, Long doneById) {
+	public void done(long userId, long itemId, LocalDate date, Collection<Long> doneBy) {
 		Household household = households.householdOf(userId);
-		households.checkMember(household.getId(), doneById);
+		List<Long> by = households.members(household.getId(), doneBy == null ? List.of(userId) : doneBy);
+		if (by.isEmpty()) {
+			throw new InvalidAssigneeException();
+		}
 		Task item = openItem(household, itemId);
 		if (date.isAfter(today(household))) {
 			throw new InvalidScheduleException("Choose today or an earlier day.");
 		}
-		occurrences.place(item.getId(), date, OccurrenceStatus.DONE.name(), doneById != null ? doneById : userId,
-				Instant.now(clock));
+		occurrences.place(item.getId(), date, OccurrenceStatus.DONE.name(), userId, Instant.now(clock));
+		for (long member : by) {
+			occurrences.creditDone(item.getId(), date, member);
+		}
 		log.info("User {} marked backlog item {} done", userId, item.getId());
 	}
 

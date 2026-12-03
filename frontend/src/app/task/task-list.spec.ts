@@ -24,7 +24,7 @@ const task = (id: number, name: string, extra: Partial<Task> = {}): Task => ({
   estimatedMinutes: null,
   active: true,
   lastDone: null,
-  assigneeId: null,
+  assigneeIds: [],
   color: null,
   afterDone: false,
   ...extra,
@@ -76,9 +76,11 @@ describe('TaskList', () => {
   }
 
   it("shows who each task is assigned to, by first name, and nothing for Anyone (BILLIAMVT-64)", async () => {
-    const { row } = await render([task(1, 'Dishes', { assigneeId: 2 }), task(2, 'Vacuum')]);
+    const { row } = await render([task(1, 'Dishes', { assigneeIds: [2] }), task(2, 'Vacuum'), task(3, 'Mop', { assigneeIds: [1, 2] })]);
 
     expect(row('Dishes').querySelector('.assignee')?.textContent).toBe('Assigned to Sam');
+    // Several (BILLIAMVT-77)
+    expect(row('Mop').querySelector('.assignee')?.textContent).toBe('Assigned to Pat & Sam');
     expect(row('Dishes').querySelector('.assignee .visually-hidden')?.textContent).toBe('Assigned to ');
     expect(row('Vacuum').querySelector('.assignee')).toBeNull();
   });
@@ -117,9 +119,10 @@ describe('TaskList', () => {
     vi.setSystemTime(new Date(2026, 10, 15, 12));
     try {
       const { row } = await render([
-        task(1, 'Dishes', { lastDone: { date: '2026-11-12', byName: 'Sam' } }),
-        task(2, 'Gutters', { lastDone: { date: '2025-08-30', byName: null } }),
+        task(1, 'Dishes', { lastDone: { date: '2026-11-12', byNames: ['Sam'] } }),
+        task(2, 'Gutters', { lastDone: { date: '2025-08-30', byNames: [] } }),
         task(3, 'Windows'),
+        task(4, 'Shelves', { lastDone: { date: '2026-11-14', byNames: ['Pat Lee', 'Sam Ray', 'Alex Kim'] } }),
       ]);
       const line = (name: string) => row(name).querySelector('.last-done')?.textContent?.trim();
 
@@ -127,6 +130,8 @@ describe('TaskList', () => {
       // Another year shows the year; a deleted account is "a former member"
       expect(line('Gutters')).toBe('Last done Sat, Aug 30, 2025 by a former member');
       expect(line('Windows')).toBe('Not done yet');
+      // Done together (BILLIAMVT-77)
+      expect(line('Shelves')).toBe('Last done Sat, Nov 14 by Pat Lee, Sam Ray & Alex Kim');
     } finally {
       vi.useRealTimers();
     }

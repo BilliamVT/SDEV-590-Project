@@ -6,7 +6,7 @@ import { errorMessage } from '../auth/error-message';
 import { Announcer } from '../shared/announcer';
 import { ConfirmSheet } from '../shared/confirm-sheet';
 import { focusLater } from '../shared/focus';
-import { firstName } from '../household/household.models';
+import { firstNames, joinNames } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { shortDayLabel } from '../schedule/dates';
 import { Task } from './task.models';
@@ -55,19 +55,22 @@ export class TaskList {
     return task.estimatedMinutes ? `${task.estimatedMinutes} min` : null;
   }
 
-  /** The assignee's first name (BILLIAMVT-64); null for Anyone, or while members are loading */
+  /**
+   * The assignees' first names, "Pat & Sam" (BILLIAMVT-64, BILLIAMVT-77); null for Anyone, or while
+   * members are loading
+   */
   protected assignee(task: Task): string | null {
-    const member = this.households.members()?.find((m) => m.id === task.assigneeId);
-    return member ? firstName(member.displayName) : null;
+    const members = (this.households.members() ?? []).filter((m) => task.assigneeIds.includes(m.id));
+    return firstNames(members) || null;
   }
 
-  /** "Last done Thu, Nov 12 by Sam", or "Not done yet" (BILLIAMVT-26) */
+  /** "Last done Thu, Nov 12 by Sam" (or "by Pat & Sam", BILLIAMVT-77), or "Not done yet" (BILLIAMVT-26) */
   protected lastDone(task: Task): string {
     const last = task.lastDone;
     if (!last) {
       return 'Not done yet';
     }
-    return `Last done ${shortDayLabel(last.date)} by ${last.byName ?? 'a former member'}`;
+    return `Last done ${shortDayLabel(last.date)} by ${joinNames(last.byNames) || 'a former member'}`;
   }
 
   protected togglePause(task: Task): void {

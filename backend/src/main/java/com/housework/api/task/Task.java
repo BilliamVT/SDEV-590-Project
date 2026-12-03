@@ -2,13 +2,20 @@ package com.housework.api.task;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -41,8 +48,14 @@ public class Task {
 	/** Set when deleted (BILLIAMVT-22); deleted tasks are kept so their history stays. */
 	private Instant deletedAt;
 
-	/** Who is meant to do it (BILLIAMVT-64); null means Anyone. Days can override it (Occurrence). */
-	private Long assignedTo;
+	/**
+	 * Who is meant to do it (BILLIAMVT-64); several since BILLIAMVT-77 (V9), none means Anyone.
+	 * Days can have their own (Occurrence).
+	 */
+	@ElementCollection
+	@CollectionTable(name = "task_assignee", joinColumns = @JoinColumn(name = "task_id"))
+	@Column(name = "user_id")
+	private Set<Long> assignees = new HashSet<>();
 
 	/** Repeats from the day it's marked done instead of a fixed calendar (BILLIAMVT-63, V7) */
 	private boolean repeatAfterDone;
@@ -122,13 +135,14 @@ public class Task {
 		return active && deletedAt == null;
 	}
 
-	public Long getAssignedTo() {
-		return assignedTo;
+	public Set<Long> getAssignees() {
+		return Set.copyOf(assignees);
 	}
 
 	/** The caller has checked that the member is in the task's household. */
-	void assignTo(Long userId) {
-		this.assignedTo = userId;
+	void assignTo(Collection<Long> userIds) {
+		assignees.clear();
+		assignees.addAll(userIds);
 	}
 
 	public boolean isRepeatAfterDone() {

@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.housework.api.household.Household;
 import com.housework.api.household.HouseholdService;
+import com.housework.api.household.InvalidAssigneeException;
 import com.housework.api.schedule.ScheduleDtos.MovedDay;
 import com.housework.api.schedule.ScheduleDtos.OccurrenceResponse;
 import com.housework.api.schedule.ScheduleDtos.RollForwardResponse;
@@ -53,8 +55,11 @@ public class ScheduleService {
 
 	private final Clock clock;
 
+	private final OccurrencePeople people;
+
 	ScheduleService(HouseholdService households, TaskRepository tasks, OccurrenceRepository occurrences,
-			ScheduleGenerator generator, TaskAnchors anchors, Clock clock) {
+			ScheduleGenerator generator, TaskAnchors anchors, Clock clock, OccurrencePeople people) {
+		this.people = people;
 		this.anchors = anchors;
 		this.households = households;
 		this.tasks = tasks;
@@ -83,10 +88,7 @@ public class ScheduleService {
 		for (Task task : tasks.lockScheduled(household.getId())) {
 			generator.generateThrough(task, target);
 		}
-		var rows = occurrences.findSchedule(household.getId(), from, to)
-			.stream()
-			.map(row -> OccurrenceResponse.from(row, today))
-			.toList();
+		var rows = people.respond(occurrences.findSchedule(household.getId(), from, to), today);
 		return new ScheduleResponse(from, to, today, lastViewable, rows);
 	}
 
@@ -100,14 +102,21 @@ public class ScheduleService {
 	}
 
 	/**
-	 * As above; {@code doneById} marks it done by another household member (BILLIAMVT-75), as when
-	 * one person checks off chores the other did. Only for DONE; null means the caller.
+	 * As above; {@code doneBy} is everyone who did it, for when one person checks off a chore
+	 * another did (BILLIAMVT-75) or several did it together (BILLIAMVT-77): each gets credit. Only
+	 * for DONE; null means the caller alone. The caller is recorded as who marked it.
 	 */
 	@Transactional
-	public OccurrenceResponse changeStatus(long userId, long occurrenceId, OccurrenceStatus status, Long doneById) {
+	public OccurrenceResponse changeStatus(long userId, long occurrenceId, OccurrenceStatus status,
+			Collection<Long> doneBy) {
 		Household household = households.householdOf(userId);
-		Long by = status == OccurrenceStatus.DONE ? doneById : null;
-		households.checkMember(household.getId(), by);
+		List<Long> by = List.of(userId);
+		if (status == OccurrenceStatus.DONE) {
+			by = households.members(household.getId(), doneBy == null ? by : doneBy);
+			if (by.isEmpty()) {
+				throw new InvalidAssigneeException();
+			}
+		}
 		// A task that counts from when it's done (BILLIAMVT-63) is rescheduled by this, so it's locked
 		// first: task, then day, the same order as an edit, so the two can't deadlock (decision 0007)
 		Task afterDone = occurrences.findScheduled(household.getId(), occurrenceId)
@@ -124,7 +133,7 @@ public class ScheduleService {
 			anchors.undone(afterDone, occurrenceId, today(household));
 			occurrences.flush();
 		}
-		occurrence.changeStatus(status, by != null ? by : userId, Instant.now(clock));
+		occurrence.changeStatus(status, userId, by, Instant.now(clock));
 		occurrences.flush();
 		if (afterDone != null && previous != OccurrenceStatus.DONE && status == OccurrenceStatus.DONE) {
 			anchors.done(afterDone, occurrenceId, today(household));
@@ -132,7 +141,7 @@ public class ScheduleService {
 		}
 		log.info("User {} changed occurrence {} from {} to {}", userId, occurrenceId, previous, status);
 		return occurrences.findScheduled(household.getId(), occurrenceId)
-			.map(row -> OccurrenceResponse.from(row, today(household)))
+			.map(row -> people.respond(row, today(household)))
 			.orElseThrow(OccurrenceNotFoundException::new);
 	}
 
@@ -169,7 +178,7 @@ public class ScheduleService {
 		log.info("User {} moved occurrence {} of task {} from {} to {}", userId, occurrenceId, task.getId(), previous,
 				date);
 		return occurrences.findScheduled(household.getId(), occurrenceId)
-			.map(row -> OccurrenceResponse.from(row, today))
+			.map(row -> people.respond(row, today))
 			.orElseThrow(OccurrenceNotFoundException::new);
 	}
 
@@ -179,11 +188,11 @@ public class ScheduleService {
 	 * Done and skipped days show who did them instead, so they can't be assigned.
 	 */
 	@Transactional
-	public OccurrenceResponse assign(long userId, long occurrenceId, Long assigneeId) {
+	public OccurrenceResponse assign(long userId, long occurrenceId, Collection<Long> assigneeIds) {
 		return changeAssignment(userId, occurrenceId, (household, occurrence) -> {
-			households.checkMember(household.getId(), assigneeId);
-			occurrence.assignTo(assigneeId);
-			return assigneeId == null ? "anyone" : "user " + assigneeId;
+			List<Long> ids = households.members(household.getId(), assigneeIds);
+			occurrence.assignTo(ids);
+			return ids.isEmpty() ? "anyone" : "users " + ids;
 		});
 	}
 
@@ -216,7 +225,7 @@ public class ScheduleService {
 		occurrences.flush();
 		log.info("User {} assigned occurrence {} of task {} to {}", userId, occurrenceId, task.getId(), who);
 		return occurrences.findScheduled(household.getId(), occurrenceId)
-			.map(row -> OccurrenceResponse.from(row, today(household)))
+			.map(row -> people.respond(row, today(household)))
 			.orElseThrow(OccurrenceNotFoundException::new);
 	}
 
@@ -273,7 +282,7 @@ public class ScheduleService {
 		log.info("User {} {} occurrence {} of task {}", userId, start ? "started" : "stopped", occurrenceId,
 				task.getId());
 		return occurrences.findScheduled(household.getId(), occurrenceId)
-			.map(row -> OccurrenceResponse.from(row, today(household)))
+			.map(row -> people.respond(row, today(household)))
 			.orElseThrow(OccurrenceNotFoundException::new);
 	}
 
@@ -374,7 +383,7 @@ public class ScheduleService {
 	private List<OccurrenceResponse> rows(Household household, LocalDate today, List<Long> ids) {
 		return ids.stream()
 			.map(id -> occurrences.findScheduled(household.getId(), id)
-				.map(row -> OccurrenceResponse.from(row, today))
+				.map(row -> people.respond(row, today))
 				.orElseThrow(OccurrenceNotFoundException::new))
 			.toList();
 	}

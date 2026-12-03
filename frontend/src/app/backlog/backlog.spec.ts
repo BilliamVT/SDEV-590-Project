@@ -11,8 +11,8 @@ import { BacklogItem, CreateItemRequest } from './backlog.models';
 import { BacklogService } from './backlog.service';
 import { Toast } from '../shared/toast';
 
-const shelves: BacklogItem = { id: 1, name: 'Hang shelves', estimatedMinutes: 45, assigneeId: null, color: null, startedById: null };
-const gutters: BacklogItem = { id: 2, name: 'Clean gutters', estimatedMinutes: null, assigneeId: null, color: null, startedById: null };
+const shelves: BacklogItem = { id: 1, name: 'Hang shelves', estimatedMinutes: 45, assigneeIds: [], color: null, startedById: null };
+const gutters: BacklogItem = { id: 2, name: 'Clean gutters', estimatedMinutes: null, assigneeIds: [], color: null, startedById: null };
 const MEMBERS = [
   { id: 1, displayName: 'Pat Lee' },
   { id: 2, displayName: 'Sam Ray' },
@@ -40,7 +40,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
       schedule: (id: number, date: string) => Observable<void>;
       done: (id: number, date: string) => Observable<void>;
       delete: (id: number) => Observable<void>;
-      assign: (id: number, assigneeId: number | null) => Observable<BacklogItem>;
+      assign: (id: number, assigneeIds: number[]) => Observable<BacklogItem>;
       start: (id: number) => Observable<BacklogItem>;
       stop: (id: number) => Observable<BacklogItem>;
       today: () => string;
@@ -49,7 +49,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
     const backlog = {
       list: vi.fn(overrides.list ?? (() => of([shelves, gutters]))),
       create: vi.fn(
-        overrides.create ?? ((r: CreateItemRequest) => of({ id: 3, name: r.name, estimatedMinutes: r.estimatedMinutes ?? null, assigneeId: null, color: null, startedById: null })),
+        overrides.create ?? ((r: CreateItemRequest) => of({ id: 3, name: r.name, estimatedMinutes: r.estimatedMinutes ?? null, assigneeIds: [], color: null, startedById: null })),
       ),
       schedule: vi.fn(overrides.schedule ?? (() => of(undefined))),
       done: vi.fn(overrides.done ?? (() => of(undefined))),
@@ -142,10 +142,10 @@ describe('Backlog (BILLIAMVT-23)', () => {
 
   describe('assigning an item (BILLIAMVT-64)', () => {
     const assignSheet = (element: HTMLElement) => element.querySelectorAll<HTMLDialogElement>('dialog.sheet')[1];
-    const assigned = (id: number, assigneeId: number | null) => of({ ...shelves, assigneeId });
+    const assigned = (id: number, assigneeIds: number[]) => of({ ...shelves, assigneeIds });
 
     it("shows who an item is for by first name, and nothing for Anyone", async () => {
-      const { element } = await render({ list: () => of([{ ...shelves, assigneeId: 2 }, gutters]) });
+      const { element } = await render({ list: () => of([{ ...shelves, assigneeIds: [2] }, gutters]) });
       const rows = element.querySelectorAll('.item');
       expect(rows[0].querySelector('.assignee')?.textContent).toBe('Assigned to Sam');
       expect(rows[1].querySelector('.assignee')).toBeNull();
@@ -167,7 +167,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
       [...assignSheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Assign')!.click();
       await fixture.whenStable();
 
-      expect(backlog.assign).toHaveBeenCalledWith(1, 2);
+      expect(backlog.assign).toHaveBeenCalledWith(1, [2]);
       expect(assignSheet(element).hasAttribute('open')).toBe(false);
       expect(element.querySelector('.item .assignee')?.textContent).toBe('Assigned to Sam');
       const toast = TestBed.inject(Toast);
@@ -176,7 +176,7 @@ describe('Backlog (BILLIAMVT-23)', () => {
 
       toast.act();
       await fixture.whenStable();
-      expect(backlog.assign).toHaveBeenLastCalledWith(1, null);
+      expect(backlog.assign).toHaveBeenLastCalledWith(1, []);
       expect(element.querySelector('.item .assignee')).toBeNull();
       expect(toast.message()).toBe('Hang shelves: back to Anyone.');
       expect(toast.action()).toBeNull();
@@ -208,15 +208,45 @@ describe('Backlog (BILLIAMVT-23)', () => {
     const { backlog, element, click, fixture } = await render();
     await click('More for Hang shelves');
     await click('Mark done: Hang shelves');
-    const select = element.querySelector<HTMLSelectElement>('#backlog-done-by-1')!;
-    expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['Me', 'Sam Ray']);
-    select.value = '2';
-    select.dispatchEvent(new Event('change'));
+    const boxes = () => [...element.querySelectorAll<HTMLLabelElement>('.done-by .choice')];
+    expect(boxes().map((b) => b.textContent?.trim())).toEqual(['Me', 'Sam Ray']);
+    expect(boxes()[0].querySelector('input')!.checked).toBe(true);
+    // Sam alone
+    boxes()[0].querySelector('input')!.click();
+    boxes()[1].querySelector('input')!.click();
     await fixture.whenStable();
     await click('Mark done');
 
-    expect(backlog.done).toHaveBeenCalledWith(1, '2026-11-11', 2);
+    expect(backlog.done).toHaveBeenCalledWith(1, '2026-11-11', [2]);
     expect(TestBed.inject(Toast).message()).toBe('Marked "Hang shelves" done on Wednesday, Nov 11, by Sam.');
+  });
+
+  it('marks an item done by several together, and needs someone ticked (BILLIAMVT-77)', async () => {
+    const { backlog, element, click, fixture } = await render();
+    await click('More for Hang shelves');
+    await click('Mark done: Hang shelves');
+    const boxes = () => [...element.querySelectorAll<HTMLInputElement>('.done-by input')];
+
+    boxes()[0].click();
+    await fixture.whenStable();
+    await click('Mark done');
+    expect(backlog.done).not.toHaveBeenCalled();
+    expect(element.textContent).toContain('Pick who did it.');
+
+    boxes()[0].click();
+    boxes()[1].click();
+    await fixture.whenStable();
+    await click('Mark done');
+    expect(backlog.done).toHaveBeenCalledWith(1, '2026-11-11', [1, 2]);
+    expect(TestBed.inject(Toast).message()).toBe('Marked "Hang shelves" done on Wednesday, Nov 11, by Pat & Sam.');
+  });
+
+  it('marks an item done by just me without naming anyone', async () => {
+    const { backlog, click } = await render();
+    await click('More for Hang shelves');
+    await click('Mark done: Hang shelves');
+    await click('Mark done');
+    expect(backlog.done).toHaveBeenCalledWith(1, '2026-11-11');
   });
 
   it('lists the items in the order added, with minutes', async () => {

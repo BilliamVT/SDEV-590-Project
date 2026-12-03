@@ -31,7 +31,7 @@ describe('NewTask (editing)', () => {
     estimatedMinutes: 5,
     active: true,
     lastDone: null,
-    assigneeId: null,
+    assigneeIds: [],
     color: null,
     afterDone: false,
   };
@@ -126,7 +126,7 @@ describe('NewTask (editing)', () => {
       interval: 4,
       startsOn: '2026-11-02',
       estimatedMinutes: 5,
-      assigneeId: null,
+      assigneeIds: [],
       color: null,
       afterDone: false,
     });

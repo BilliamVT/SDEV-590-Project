@@ -26,8 +26,8 @@ export interface CreateTaskRequest {
   /** yyyy-mm-dd */
   startsOn?: string;
   estimatedMinutes?: number;
-  /** A household member, or null for Anyone (BILLIAMVT-64). Editing always sends it. */
-  assigneeId?: number | null;
+  /** Household members, empty for Anyone (BILLIAMVT-64, BILLIAMVT-77). Editing always sends it. */
+  assigneeIds?: number[];
   /** The task's color, or null for none (BILLIAMVT-65). Editing always sends it. */
   color?: TaskColor | null;
   /** Count from when it's done (BILLIAMVT-63); only for every few days, weeks or months */
@@ -51,8 +51,8 @@ export interface Task {
   active: boolean;
   /** The latest day it was done, and by whom (BILLIAMVT-26); null if never done */
   lastDone: LastDone | null;
-  /** Who the whole task is assigned to; null for Anyone (BILLIAMVT-64) */
-  assigneeId: number | null;
+  /** Who the whole task is assigned to; empty for Anyone (BILLIAMVT-64, BILLIAMVT-77) */
+  assigneeIds: number[];
   /** The household's color for it, or null (BILLIAMVT-65) */
   color: TaskColor | null;
   /** Counts from when it's done instead of a fixed calendar (BILLIAMVT-63) */
@@ -61,6 +61,6 @@ export interface Task {
 
 export interface LastDone {
   date: string;
-  /** Null when that member has since deleted their account */
-  byName: string | null;
+  /** Everyone who did it (BILLIAMVT-77); empty when they've all since deleted their accounts */
+  byNames: string[];
 }

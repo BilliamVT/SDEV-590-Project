@@ -38,6 +38,14 @@ public interface OccurrenceRepository extends JpaRepository<Occurrence, Long> {
 	void place(@Param("taskId") long taskId, @Param("date") LocalDate date, @Param("status") String status,
 			@Param("completedBy") Long completedBy, @Param("completedAt") Instant completedAt);
 
+	/** Credits a member with a day {@link #place placed} as done (BILLIAMVT-77); once per member. */
+	@Modifying
+	@Query(value = """
+			insert into occurrence_done_by (occurrence_id, user_id)
+			select id, :userId from occurrence where task_id = :taskId and original_date = :date
+			on conflict do nothing""", nativeQuery = true)
+	void creditDone(@Param("taskId") long taskId, @Param("date") LocalDate date, @Param("userId") long userId);
+
 	/**
 	 * Future occurrences that are still pending, haven't been moved, haven't been given their
 	 * own assignee (BILLIAMVT-64) and haven't been started (BILLIAMVT-78); the ones regeneration replaces.
@@ -59,13 +67,12 @@ public interface OccurrenceRepository extends JpaRepository<Occurrence, Long> {
 	int deleteUpcoming(@Param("taskId") long taskId, @Param("from") LocalDate from);
 
 	/**
-	 * When each task was last done and by whom (BILLIAMVT-26): its latest done day, by date.
-	 * Skipped days don't count. {@code byName} is null when that member's account was deleted.
+	 * When each task was last done (BILLIAMVT-26): its latest done day, by date. Skipped days don't
+	 * count. Who did it comes from {@link OccurrencePeople} (BILLIAMVT-77).
 	 */
 	@Query(value = """
-			select distinct on (o.task_id) o.task_id as taskId, o.scheduled_date as date, u.display_name as byName
+			select distinct on (o.task_id) o.task_id as taskId, o.scheduled_date as date, o.id as occurrenceId
 			from occurrence o
-			left join app_user u on u.id = o.completed_by
 			where o.task_id in (:taskIds) and o.status = 'DONE'
 			order by o.task_id, o.scheduled_date desc, o.completed_at desc nulls last""", nativeQuery = true)
 	List<LastDoneRow> findLastDone(@Param("taskIds") Collection<Long> taskIds);
@@ -77,25 +84,23 @@ public interface OccurrenceRepository extends JpaRepository<Occurrence, Long> {
 
 		LocalDate getDate();
 
-		String getByName();
+		Long getOccurrenceId();
 
 	}
 
 	/**
-	 * The schedule's row shape: the occurrence, its task, who completed it (if anyone), and who
-	 * it's assigned to: the day's own assignee once set, otherwise the task's (BILLIAMVT-64), and who
-	 * started it: a one-off item's is on the task, a recurring task's on the day (BILLIAMVT-78).
+	 * The schedule's row shape: the occurrence, its task, who marked it done or skipped (if anyone),
+	 * and who started it: a one-off item's is on the task, a recurring task's on the day (BILLIAMVT-78).
 	 */
 	String SCHEDULE_ROW = """
 			select new com.housework.api.schedule.ScheduleDtos$ScheduledOccurrence(
 			    o.id, t.id, t.name, o.scheduledDate, o.originalDate, o.status, t.estimatedMinutes,
 			    case when t.deletedAt is null then false else true end, u.id, u.displayName, o.completedAt,
-			    case when t.recurrenceRule is null then true else false end, a.id, a.displayName, o.assignmentSet, t.color, t.repeatAfterDone,
+			    case when t.recurrenceRule is null then true else false end, o.assignmentSet, t.color, t.repeatAfterDone,
 			    s.id, s.displayName)
 			from Occurrence o
 			join Task t on t.id = o.taskId
 			left join AppUser u on u.id = o.completedBy
-			left join AppUser a on a.id = (case when o.assignmentSet = true then o.assignedTo else t.assignedTo end)
 			left join AppUser s on s.id = (case when t.recurrenceRule is null then t.startedBy else o.startedBy end)
 			""";
 

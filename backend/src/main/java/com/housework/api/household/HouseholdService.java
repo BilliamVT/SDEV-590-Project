@@ -1,5 +1,9 @@
 package com.housework.api.household;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.LinkedHashSet;
+import java.util.Collection;
 import java.time.ZoneId;
 
 import org.slf4j.Logger;
@@ -124,6 +128,20 @@ public class HouseholdService {
 		if (!member) {
 			throw new InvalidAssigneeException();
 		}
+	}
+
+	/**
+	 * Several assignees, or members who did something (BILLIAMVT-77): each must be in the household.
+	 * Returns them without repeats, in the order given.
+	 */
+	@Transactional(readOnly = true)
+	public List<Long> members(long householdId, Collection<Long> userIds) {
+		if (userIds.stream().anyMatch(Objects::isNull)) {
+			throw new InvalidAssigneeException();
+		}
+		List<Long> distinct = List.copyOf(new LinkedHashSet<>(userIds));
+		distinct.forEach(userId -> checkMember(householdId, userId));
+		return distinct;
 	}
 
 	/** The logged-in user's household, for code that stores data in it (decision record 0005). */

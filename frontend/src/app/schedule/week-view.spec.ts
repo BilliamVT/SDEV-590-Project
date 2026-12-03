@@ -32,8 +32,8 @@ const occurrence = (id: number, taskName: string, date: string, extra: Partial<S
   completedById: null,
   completedAt: null,
   oneOff: false,
-  assigneeId: null,
-  assigneeName: null,
+  assignees: [],
+  doneBy: [],
   assignmentSet: false,
   color: null,
   afterDone: false,
@@ -53,6 +53,9 @@ const schedule = (from: string, to: string, occurrences: ScheduledOccurrence[] =
 /** The logged-in user: Pat, id 1. A day this account marks done comes back with completedById ME. */
 const ME = 1;
 
+/** A done or skipped day's people: who marked it, and for done who did it (BILLIAMVT-77) */
+const by = (id: number, name: string) => ({ completedById: id, completedByName: name, doneBy: [{ id, displayName: name }] });
+
 /** The delete action sheet (BILLIAMVT-49): whether it's open, and what it asks. */
 const sheetOpen = (element: HTMLElement) => element.querySelector('dialog.sheet[open]') !== null;
 const sheetMessage = (element: HTMLElement) => element.querySelector('dialog.sheet[open] .message')?.textContent?.trim();
@@ -71,7 +74,7 @@ describe('WeekView', () => {
     remove: (id: number) => Observable<void> = () => of(undefined),
     deleteItem: (id: number) => Observable<void> = () => of(undefined),
     move: (id: number, date: string) => Observable<ScheduledOccurrence> = () => NEVER,
-    assign: (id: number, assigneeId: number | null) => Observable<ScheduledOccurrence> = () => NEVER,
+    assign: (id: number, assigneeIds: number[]) => Observable<ScheduledOccurrence> = () => NEVER,
     followTask: (id: number) => Observable<ScheduledOccurrence> = () => NEVER,
     rollForward: (ids: number[]) => Observable<RollForwardResult> = () => NEVER,
     undoRollForward: (moved: { id: number; date: string }[], skipped: number[]) => Observable<RollForwardResult> = () => NEVER,
@@ -291,7 +294,7 @@ describe('WeekView', () => {
 
     it('marks a task done and shows who did it', async () => {
       const { schedules, element, click } = await render(withVacuum, (id, status) =>
-        of({ ...vacuum, completedById: ME, status, completedByName: 'Pat', completedAt: '2026-11-11T17:00:00Z' }),
+        of({ ...vacuum, status, ...by(ME, 'Pat'), completedAt: '2026-11-11T17:00:00Z' }),
       );
 
       // The circle, as in a checklist (BILLIAMVT-49)
@@ -329,7 +332,7 @@ describe('WeekView', () => {
 
     it('skips a task', async () => {
       const { schedules, element, click, button } = await render(withVacuum, (id, status) =>
-        of({ ...vacuum, completedById: ME, status, completedByName: 'Pat', completedAt: '2026-11-11T17:00:00Z' }),
+        of({ ...vacuum, status, ...by(ME, 'Pat'), completedAt: '2026-11-11T17:00:00Z' }),
       );
 
       // Skip is under ⋯, which closes again afterwards
@@ -620,7 +623,7 @@ describe('WeekView', () => {
     it('names who already marked it done, reloads, and tells the backlog', async () => {
       const { schedules, element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
-        (id, status) => of({ ...vacuum, status, completedById: 2, completedByName: 'Sam' }),
+        (id, status) => of({ ...vacuum, status, ...by(2, 'Sam') }),
       );
       const changed = vi.fn();
       fixture.componentInstance.changed.subscribe(changed);
@@ -637,8 +640,7 @@ describe('WeekView', () => {
       const doneByMe = {
         ...vacuum,
         status: 'DONE' as const,
-        completedById: ME,
-        completedByName: 'Pat',
+        ...by(ME, 'Pat'),
       };
       const { element, click } = await render(
         (from, to) => of(schedule(from, to, [calls++ === 0 ? vacuum : doneByMe])),
@@ -680,8 +682,7 @@ describe('WeekView', () => {
       const skippedBySam = {
         ...vacuum,
         status: 'SKIPPED' as const,
-        completedById: 2,
-        completedByName: 'Sam',
+        ...by(2, 'Sam'),
       };
       const { element, click } = await render(
         (from, to) => of(schedule(from, to, [calls++ === 0 ? vacuum : skippedBySam])),
@@ -735,7 +736,7 @@ describe('WeekView', () => {
       const plants = occurrence(1, 'Water plants', '2026-11-11', { afterDone: true });
       const { schedules, click } = await render(
         (from, to) => of(schedule(from, to, [plants])),
-        () => of({ ...plants, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+        () => of({ ...plants, status: 'DONE' as const, ...by(ME, 'Pat') }),
       );
       const loads = schedules.between.mock.calls.length;
 
@@ -748,7 +749,7 @@ describe('WeekView', () => {
       const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
       const { schedules, click } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
-        () => of({ ...vacuum, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+        () => of({ ...vacuum, status: 'DONE' as const, ...by(ME, 'Pat') }),
       );
       const loads = schedules.between.mock.calls.length;
 
@@ -766,7 +767,8 @@ describe('WeekView', () => {
       const { schedules, element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
         (id, status) =>
-          of(status === 'DONE' ? { ...vacuum, status, completedById: 2, completedByName: 'Sam Ray' } : { ...vacuum, status }),
+          // I marked it; Sam gets the credit
+          of(status === 'DONE' ? { ...vacuum, status, ...by(ME, 'Pat Lee'), doneBy: [MEMBERS[1]] } : { ...vacuum, status }),
       );
 
       await click('More for Vacuum on Wednesday, Nov 11');
@@ -777,12 +779,14 @@ describe('WeekView', () => {
       expect(choices.map((c) => c.textContent?.trim())).toEqual(['Pat Lee', 'Sam Ray']);
       expect(choices[0].querySelector('input')!.checked).toBe(true);
 
+      // Sam alone: untick me, tick Sam
+      choices[0].querySelector('input')!.click();
       choices[1].querySelector('input')!.click();
       await fixture.whenStable();
       [...doneBySheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Mark done')!.click();
       await fixture.whenStable();
 
-      expect(schedules.changeStatus).toHaveBeenCalledWith(1, 'DONE', 2);
+      expect(schedules.changeStatus).toHaveBeenCalledWith(1, 'DONE', [2]);
       expect(element.querySelector('.occurrence .meta')?.textContent).toContain('Done by Sam');
       const toast = TestBed.inject(Toast);
       expect(toast.message()).toBe('Vacuum done by Sam.');
@@ -791,11 +795,46 @@ describe('WeekView', () => {
       expect(schedules.changeStatus).toHaveBeenLastCalledWith(1, 'PENDING');
     });
 
+    it('credits everyone ticked when several did it together (BILLIAMVT-77)', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      const { schedules, element, click, fixture } = await render(
+        (from, to) => of(schedule(from, to, [vacuum])),
+        (id, status) =>
+          of({ ...vacuum, status, ...by(ME, 'Pat Lee'), doneBy: MEMBERS }),
+      );
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Done by: Vacuum');
+      doneBySheet(element).querySelectorAll('.choice')[1].querySelector('input')!.click();
+      await fixture.whenStable();
+      [...doneBySheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Mark done')!.click();
+      await fixture.whenStable();
+
+      expect(schedules.changeStatus).toHaveBeenCalledWith(1, 'DONE', [ME, 2]);
+      expect(element.querySelector('.occurrence .meta')?.textContent).toContain('Done by Pat Lee & Sam Ray');
+      expect(TestBed.inject(Toast).message()).toBe('Vacuum done by Pat & Sam.');
+    });
+
+    it('needs at least one person ticked', async () => {
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
+      const { schedules, element, click, fixture } = await render((from, to) => of(schedule(from, to, [vacuum])));
+
+      await click('More for Vacuum on Wednesday, Nov 11');
+      await click('Done by: Vacuum');
+      doneBySheet(element).querySelectorAll('.choice')[0].querySelector('input')!.click();
+      await fixture.whenStable();
+      [...doneBySheet(element).querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Mark done')!.click();
+      await fixture.whenStable();
+
+      expect(schedules.changeStatus).not.toHaveBeenCalled();
+      expect(doneBySheet(element).textContent).toContain('Pick who did it.');
+    });
+
     it('reloads with a notice when it was already done by someone else', async () => {
       const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
       const { element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
-        () => of({ ...vacuum, status: 'DONE' as const, completedById: ME, completedByName: 'Pat' }),
+        () => of({ ...vacuum, status: 'DONE' as const, ...by(2, 'Sam') }),
       );
       await click('More for Vacuum on Wednesday, Nov 11');
       await click('Done by: Vacuum');
@@ -821,7 +860,7 @@ describe('WeekView', () => {
     // Wednesday Nov 11 is today: Monday's and Tuesday's are overdue; a done one and a deleted task's aren't counted
     const vacuum = occurrence(1, 'Vacuum', '2026-11-09', { overdue: true });
     const dishes = occurrence(2, 'Dishes', '2026-11-10', { overdue: true });
-    const done = occurrence(3, 'Mop', '2026-11-09', { status: 'DONE', completedById: ME, completedByName: 'Pat' });
+    const done = occurrence(3, 'Mop', '2026-11-09', { status: 'DONE', ...by(ME, 'Pat') });
     const gone = occurrence(4, 'Old', '2026-11-10', { taskDeleted: true });
     const week = (from: string, to: string) => of(schedule(from, to, [vacuum, dishes, done, gone]));
     const bar = (element: HTMLElement) => element.querySelector('.overdue-bar');
@@ -867,7 +906,7 @@ describe('WeekView', () => {
 
     it('under Mine, moves only my overdue days', async () => {
       localStorage.setItem('housework.weekFilter', 'mine');
-      const sams = occurrence(5, 'Bins', '2026-11-10', { overdue: true, assigneeId: 2, assigneeName: 'Sam Ray' });
+      const sams = occurrence(5, 'Bins', '2026-11-10', { overdue: true, assignees: [{ id: 2, displayName: 'Sam Ray' }] });
       const { schedules, element, click } = await render((from, to) => of(schedule(from, to, [vacuum, sams])));
       expect(bar(element)?.textContent).toContain('1 overdue');
       await click('Move to today');
@@ -904,19 +943,39 @@ describe('WeekView', () => {
     const week = (from: string, to: string) =>
       of(
         schedule(from, to, [
-          occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: ME, assigneeName: 'Pat Lee' }),
-          occurrence(2, 'Dishes', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' }),
+          occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: ME, displayName: 'Pat Lee' }] }),
+          occurrence(2, 'Dishes', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] }),
           occurrence(3, 'Mop', '2026-11-11'),
           occurrence(4, 'Laundry', '2026-11-11', {
-            assigneeId: 2,
-            assigneeName: 'Sam Ray',
+            assignees: [{ id: 2, displayName: 'Sam Ray' }],
             status: 'DONE',
-            completedById: ME,
-            completedByName: 'Pat',
+            ...by(ME, 'Pat'),
           }),
-          occurrence(5, 'Bins', '2026-11-12', { assigneeId: 2, assigneeName: 'Sam Ray' }),
+          occurrence(5, 'Bins', '2026-11-12', { assignees: [{ id: 2, displayName: 'Sam Ray' }] }),
         ]),
       );
+
+    it('Mine counts any of several assignees, and anyone who did it with others (BILLIAMVT-77)', async () => {
+      const both = [MEMBERS[0], MEMBERS[1]];
+      const { element, click } = await render((from, to) =>
+        of(
+          schedule(from, to, [
+            occurrence(1, 'Gutters', '2026-11-11', { assignees: both }),
+            occurrence(2, 'Shelves', '2026-11-11', {
+              assignees: [MEMBERS[1]],
+              status: 'DONE',
+              ...by(2, 'Sam Ray'),
+              doneBy: both,
+            }),
+            // I only marked it: Sam did it
+            occurrence(3, 'Bins', '2026-11-11', { assignees: [MEMBERS[1]], status: 'DONE', ...by(ME, 'Pat Lee'), doneBy: [MEMBERS[1]] }),
+          ]),
+        ),
+      );
+      expect(element.querySelector('.assignee')?.textContent).toBe('Assigned to Pat & Sam');
+      await click('Mine');
+      expect(names(element)).toEqual(['Gutters', 'Shelves']);
+    });
 
     it('shows everyone by default, with the switch on Everyone', async () => {
       const { element } = await render(week);
@@ -988,13 +1047,11 @@ describe('WeekView', () => {
     };
 
     it("shows a pending day's assignee by first name, and who did it once it's done", async () => {
-      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' });
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] });
       const dishes = occurrence(2, 'Dishes', '2026-11-11', {
-        assigneeId: 2,
-        assigneeName: 'Sam Ray',
+        assignees: [{ id: 2, displayName: 'Sam Ray' }],
         status: 'DONE',
-        completedById: ME,
-        completedByName: 'Pat',
+        ...by(ME, 'Pat'),
       });
       const mop = occurrence(3, 'Mop', '2026-11-11');
       const { element } = await render((from, to) => of(schedule(from, to, [vacuum, dishes, mop])));
@@ -1017,7 +1074,7 @@ describe('WeekView', () => {
         undefined,
         undefined,
         undefined,
-        (id, assigneeId) => of({ ...vacuum, assigneeId, assigneeName: assigneeId === 2 ? 'Sam Ray' : null }),
+        (id, assigneeIds) => of({ ...vacuum, assignees: MEMBERS.filter((m) => assigneeIds.includes(m.id)) }),
       );
 
       await click('More for Vacuum on Wednesday, Nov 11');
@@ -1033,21 +1090,21 @@ describe('WeekView', () => {
       await choose(element, fixture, 'Sam Ray');
       await confirm(element, fixture);
 
-      expect(schedules.assign).toHaveBeenCalledWith(1, 2);
+      expect(schedules.assign).toHaveBeenCalledWith(1, [2]);
       expect(sheetOpen(element)).toBe(false);
       expect(element.querySelector('.assignee')?.textContent).toBe('Assigned to Sam');
       expect(TestBed.inject(Toast).message()).toBe('Vacuum on Wednesday, Nov 11: Sam.');
     });
 
     it('can set a day back to Anyone', async () => {
-      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' });
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] });
       const { schedules, element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
         undefined,
         undefined,
         undefined,
         undefined,
-        () => of({ ...vacuum, assigneeId: null, assigneeName: null }),
+        () => of({ ...vacuum, assignees: [] }),
       );
 
       await click('More for Vacuum on Wednesday, Nov 11');
@@ -1056,21 +1113,21 @@ describe('WeekView', () => {
       await choose(element, fixture, 'Anyone');
       await confirm(element, fixture);
 
-      expect(schedules.assign).toHaveBeenCalledWith(1, null);
+      expect(schedules.assign).toHaveBeenCalledWith(1, []);
       expect(element.querySelector('.assignee')).toBeNull();
       expect(TestBed.inject(Toast).message()).toBe('Vacuum on Wednesday, Nov 11: Anyone.');
     });
 
     it("undo puts a day that followed its task back to following it", async () => {
       // Sam through the task, not the day's own choice
-      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' });
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] });
       const { schedules, element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
         undefined,
         undefined,
         undefined,
         undefined,
-        () => of({ ...vacuum, assigneeId: ME, assigneeName: 'Pat Lee', assignmentSet: true }),
+        () => of({ ...vacuum, assignees: [{ id: ME, displayName: 'Pat Lee' }], assignmentSet: true }),
         () => of(vacuum),
       );
 
@@ -1092,15 +1149,15 @@ describe('WeekView', () => {
     });
 
     it("undo gives a day with its own assignee that assignee back", async () => {
-      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray', assignmentSet: true });
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }], assignmentSet: true });
       const { schedules, element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [vacuum])),
         undefined,
         undefined,
         undefined,
         undefined,
-        (id, assigneeId) =>
-          of({ ...vacuum, assigneeId, assigneeName: assigneeId === 2 ? 'Sam Ray' : null, assignmentSet: true }),
+        (id, assigneeIds) =>
+          of({ ...vacuum, assignees: MEMBERS.filter((m) => assigneeIds.includes(m.id)), assignmentSet: true }),
       );
 
       await click('More for Vacuum on Wednesday, Nov 11');
@@ -1110,7 +1167,7 @@ describe('WeekView', () => {
       TestBed.inject(Toast).act();
       await fixture.whenStable();
 
-      expect(schedules.assign).toHaveBeenLastCalledWith(1, 2);
+      expect(schedules.assign).toHaveBeenLastCalledWith(1, [2]);
       expect(schedules.followTask).not.toHaveBeenCalled();
       expect(element.querySelector('.assignee')?.textContent).toBe('Assigned to Sam');
     });
@@ -1125,7 +1182,7 @@ describe('WeekView', () => {
     const startedByMe = { startedById: ME, startedByName: 'Pat Lee' };
 
     it('marks a pending day in progress: half-filled circle, who, and a toast with Undo', async () => {
-      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' });
+      const vacuum = occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] });
       const { schedules, element, click, fixture } = await progress(
         [vacuum],
         () => of({ ...vacuum, ...startedByMe }),
@@ -1184,8 +1241,8 @@ describe('WeekView', () => {
     it('Mine includes days I started', async () => {
       localStorage.removeItem('housework.weekFilter');
       const { element, click } = await progress([
-        occurrence(1, 'Vacuum', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray', ...startedByMe }),
-        occurrence(2, 'Dishes', '2026-11-11', { assigneeId: 2, assigneeName: 'Sam Ray' }),
+        occurrence(1, 'Vacuum', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }], ...startedByMe }),
+        occurrence(2, 'Dishes', '2026-11-11', { assignees: [{ id: 2, displayName: 'Sam Ray' }] }),
       ]);
       await click('Mine');
       expect([...element.querySelectorAll('.occurrence .name')].map((n) => n.textContent)).toEqual(['Vacuum']);
@@ -1194,7 +1251,7 @@ describe('WeekView', () => {
 
     it('a done day shows who did it, not who started it', async () => {
       const { element } = await progress([
-        occurrence(1, 'Vacuum', '2026-11-11', { status: 'DONE', completedById: ME, completedByName: 'Pat' }),
+        occurrence(1, 'Vacuum', '2026-11-11', { status: 'DONE', ...by(ME, 'Pat') }),
       ]);
       expect(element.querySelector('.in-progress')).toBeNull();
       expect(element.querySelector('.meta')?.textContent).toContain('Done by Pat');
@@ -1221,7 +1278,7 @@ describe('WeekView', () => {
     };
 
     it("is in a pending day's menu, for recurring tasks and one-off items, but not done days", async () => {
-      const done = occurrence(2, 'Dishes', '2026-11-11', { status: 'DONE', completedById: ME, completedByName: 'Pat' });
+      const done = occurrence(2, 'Dishes', '2026-11-11', { status: 'DONE', ...by(ME, 'Pat') });
       const shelves = occurrence(3, 'Hang shelves', '2026-11-11', { oneOff: true });
       const { element, click } = await render((from, to) => of(schedule(from, to, [vacuum, done, shelves])));
       const menu = () => [...element.querySelectorAll('.menu button')].map((b) => b.textContent?.trim());
@@ -1323,7 +1380,7 @@ describe('WeekView', () => {
 
     it('reloads the week with a notice when the day changed meanwhile (BILLIAMVT-55)', async () => {
       let calls = 0;
-      const doneBySam = { ...vacuum, status: 'DONE' as const, completedById: 2, completedByName: 'Sam' };
+      const doneBySam = { ...vacuum, status: 'DONE' as const, ...by(2, 'Sam') };
       const { element, click, fixture } = await render(
         (from, to) => of(schedule(from, to, [calls++ === 0 ? vacuum : doneBySam])),
         undefined,
@@ -1356,7 +1413,7 @@ describe('WeekView', () => {
 
   describe('dragging a day to another day (BILLIAMVT-28)', () => {
     const vacuum = occurrence(1, 'Vacuum', '2026-11-11');
-    const done = occurrence(2, 'Dishes', '2026-11-11', { status: 'DONE', completedById: ME, completedByName: 'Pat' });
+    const done = occurrence(2, 'Dishes', '2026-11-11', { status: 'DONE', ...by(ME, 'Pat') });
     const gone = occurrence(3, 'Old chore', '2026-11-11', { taskDeleted: true });
     const withRows = (from: string, to: string) => of(schedule(from, to, [vacuum, done, gone]));
     const notice = (element: HTMLElement) => element.querySelector('.notice[role="status"]')?.textContent?.trim();
@@ -1530,7 +1587,7 @@ describe('WeekView', () => {
 
     it('reloads the week with a notice when the day changed meanwhile (BILLIAMVT-55)', async () => {
       let calls = 0;
-      const doneBySam = { ...vacuum, status: 'DONE' as const, completedById: 2, completedByName: 'Sam' };
+      const doneBySam = { ...vacuum, status: 'DONE' as const, ...by(2, 'Sam') };
       const { element, fixture } = await render(
         (from, to) => of(schedule(from, to, [calls++ === 0 ? vacuum : doneBySam])),
         undefined,

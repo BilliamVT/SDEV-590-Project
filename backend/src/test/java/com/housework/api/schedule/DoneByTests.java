@@ -21,7 +21,7 @@ import com.housework.api.IntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Marking a day done by another household member (BILLIAMVT-75). */
+/** Marking a day done by another household member (BILLIAMVT-75), or by several (BILLIAMVT-77). */
 @IntegrationTest
 @Transactional
 class DoneByTests {
@@ -52,9 +52,11 @@ class DoneByTests {
 		MvcTestResult result = status(pat.token(), id, "{\"status\": \"DONE\", \"doneById\": %d}".formatted(sam.id()));
 
 		assertThat(result).hasStatusOk();
-		assertThat(number(result, "$.completedById")).isEqualTo(sam.id());
-		assertThat(text(result, "$.completedByName")).isEqualTo("Sam");
-		assertThat(text(get(pat.token(), "/api/tasks/" + taskId), "$.lastDone.byName")).isEqualTo("Sam");
+		// Sam gets the credit; Pat is still who marked it
+		assertThat(JsonPath.<List<String>>read(body(result), "$.doneBy[*].displayName")).containsExactly("Sam");
+		assertThat(number(result, "$.completedById")).isEqualTo(pat.id());
+		assertThat(JsonPath.<List<String>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.lastDone.byNames"))
+			.containsExactly("Sam");
 	}
 
 	@Test
@@ -65,6 +67,7 @@ class DoneByTests {
 		MvcTestResult result = status(pat.token(), id, "{\"status\": \"DONE\"}");
 
 		assertThat(number(result, "$.completedById")).isEqualTo(pat.id());
+		assertThat(JsonPath.<List<String>>read(body(result), "$.doneBy[*].displayName")).containsExactly("Pat");
 	}
 
 	@Test
@@ -81,6 +84,7 @@ class DoneByTests {
 		changeStatus(pat.token(), id, "DONE");
 		MvcTestResult again = status(pat.token(), id, "{\"status\": \"DONE\", \"doneById\": %d}".formatted(sam.id()));
 		assertThat(number(again, "$.completedById")).isEqualTo(pat.id());
+		assertThat(JsonPath.<List<String>>read(body(again), "$.doneBy[*].displayName")).containsExactly("Pat");
 	}
 
 	@Test
@@ -94,8 +98,77 @@ class DoneByTests {
 		entityManager.flush();
 		entityManager.clear();
 
-		assertThat(text(schedule(pat.token(), today.minusDays(1), today.minusDays(1)), "$.occurrences[0].completedByName"))
-			.isEqualTo("Sam");
+		assertThat(JsonPath.<List<String>>read(body(schedule(pat.token(), today.minusDays(1), today.minusDays(1))),
+				"$.occurrences[0].doneBy[*].displayName")).containsExactly("Sam");
+	}
+
+	@Test
+	void aDayDoneTogetherCreditsEveryoneByName() {
+		Member pat = register("pat@example.com", "Pat");
+		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
+		long taskId = createDailyTask(pat.token(), null);
+		long id = occurrenceId(taskId, today);
+
+		// Repeats count once; names come back in display-name order
+		MvcTestResult result = status(sam.token(), id,
+				"{\"status\": \"DONE\", \"doneByIds\": [%d, %d, %d]}".formatted(sam.id(), pat.id(), sam.id()));
+
+		assertThat(result).hasStatusOk();
+		assertThat(JsonPath.<List<String>>read(body(result), "$.doneBy[*].displayName")).containsExactly("Pat", "Sam");
+		assertThat(number(result, "$.completedById")).isEqualTo(sam.id());
+		assertThat(JsonPath.<List<String>>read(body(get(pat.token(), "/api/tasks/" + taskId)), "$.lastDone.byNames"))
+			.containsExactly("Pat", "Sam");
+		assertThat(jdbc.sql("select count(*) from occurrence_done_by where occurrence_id = ?").param(id)
+			.query(Long.class).single()).isEqualTo(2);
+	}
+
+	@Test
+	void undoingOrSkippingClearsWhoDidIt() {
+		Member pat = register("pat@example.com", "Pat");
+		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
+		long id = occurrenceId(createDailyTask(pat.token(), null), today);
+		status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [%d, %d]}".formatted(pat.id(), sam.id()));
+
+		MvcTestResult undone = status(pat.token(), id, "{\"status\": \"PENDING\"}");
+		assertThat(JsonPath.<List<?>>read(body(undone), "$.doneBy")).isEmpty();
+
+		status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [%d]}".formatted(sam.id()));
+		MvcTestResult skipped = status(pat.token(), id, "{\"status\": \"SKIPPED\"}");
+		assertThat(JsonPath.<List<?>>read(body(skipped), "$.doneBy")).isEmpty();
+		assertThat(number(skipped, "$.completedById")).isEqualTo(pat.id());
+	}
+
+	@Test
+	void doneNeedsSomeoneAndOnlyMembers() {
+		Member pat = register("pat@example.com", "Pat");
+		Member blair = register("blair@example.com", "Blair");
+		long id = occurrenceId(createDailyTask(pat.token(), null), today);
+
+		assertThat(status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": []}")).hasStatus(400);
+		assertThat(status(pat.token(), id, "{\"status\": \"DONE\", \"doneByIds\": [null]}")).hasStatus(400);
+		assertThat(status(pat.token(), id,
+				"{\"status\": \"DONE\", \"doneByIds\": [%d, %d]}".formatted(pat.id(), blair.id()))).hasStatus(400);
+		// Who did it only matters for Done
+		assertThat(status(pat.token(), id, "{\"status\": \"SKIPPED\", \"doneByIds\": []}")).hasStatusOk();
+	}
+
+	@Test
+	void aBacklogItemCanBeDoneTogether() {
+		Member pat = register("pat@example.com", "Pat");
+		Member sam = joinHouseholdOf(pat, "sam@example.com", "Sam");
+		long itemId = number(post(pat.token(), "/api/backlog", "{\"name\": \"Hang shelves\"}"), "$.id");
+
+		assertThat(post(pat.token(), "/api/backlog/" + itemId + "/done",
+				"{\"date\": \"%s\", \"doneByIds\": []}".formatted(today))).hasStatus(400);
+		assertThat(post(pat.token(), "/api/backlog/" + itemId + "/done",
+				"{\"date\": \"%s\", \"doneByIds\": [%d, %d]}".formatted(today, sam.id(), pat.id()))).hasStatus(204);
+		entityManager.flush();
+		entityManager.clear();
+
+		MvcTestResult day = schedule(pat.token(), today, today);
+		assertThat(JsonPath.<List<String>>read(body(day), "$.occurrences[0].doneBy[*].displayName"))
+			.containsExactly("Pat", "Sam");
+		assertThat(number(day, "$.occurrences[0].completedById")).isEqualTo(pat.id());
 	}
 
 	private MvcTestResult status(String token, long id, String json) {

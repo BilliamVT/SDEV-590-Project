@@ -119,15 +119,15 @@
                         }
                         <span class="meta">
                           @if (occurrence.status === 'DONE') {
-                            Done by {{ occurrence.completedByName ?? 'a former member' }}
+                            Done by {{ doneByNames(occurrence) }}
                           } @else if (occurrence.status === 'SKIPPED') {
                             Skipped by {{ occurrence.completedByName ?? 'a former member' }}
                           } @else if (occurrence.startedById !== null) {
                             <!-- Who's on it (BILLIAMVT-78), in place of the assignee -->
                             <span class="in-progress">In progress · {{ firstName(occurrence.startedByName ?? 'a member') }}</span>
-                          } @else if (occurrence.assigneeName) {
-                            <!-- Who's doing it (BILLIAMVT-64); Anyone shows nothing -->
-                            <span class="assignee"><span class="visually-hidden">Assigned to </span>{{ firstName(occurrence.assigneeName) }}</span>
+                          } @else if (occurrence.assignees.length > 0) {
+                            <!-- Who's doing it (BILLIAMVT-64, several since BILLIAMVT-77); Anyone shows nothing -->
+                            <span class="assignee"><span class="visually-hidden">Assigned to </span>{{ firstNames(occurrence.assignees) }}</span>
                           }
                           @if (minutes(occurrence); as text) {
                             <span class="minutes">{{ text }}</span>
@@ -328,13 +328,19 @@
       @if (pendingAssign()) {
         <fieldset class="assign-choices">
           <legend class="visually-hidden">Assigned to</legend>
+          <!-- One or more members (BILLIAMVT-77); none ticked is Anyone -->
           <label class="choice">
-            <input type="radio" name="assignee" [checked]="assignChoice() === null" (change)="assignChoice.set(null)" />
+            <input type="checkbox" name="assignee" [checked]="assignChoice().length === 0" (change)="assignChoice.set([])" />
             Anyone
           </label>
           @for (member of members() ?? []; track member.id) {
             <label class="choice">
-              <input type="radio" name="assignee" [checked]="assignChoice() === member.id" (change)="assignChoice.set(member.id)" />
+              <input
+                type="checkbox"
+                name="assignee"
+                [checked]="assignChoice().includes(member.id)"
+                (change)="assignChoice.set(toggled(assignChoice(), member.id))"
+              />
               {{ member.displayName }}
             </label>
           }
@@ -342,7 +348,7 @@
       }
     </app-confirm-sheet>
 
-    <!-- Done by someone else (BILLIAMVT-75): the same action sheet, me first -->
+    <!-- Done by someone else (BILLIAMVT-75), or several together (BILLIAMVT-77): me first and ticked -->
     <app-confirm-sheet
       [open]="pendingDoneBy() !== null"
       [message]="doneByMessage()"
@@ -359,7 +365,12 @@
           <legend class="visually-hidden">Done by</legend>
           @for (member of membersMeFirst(); track member.id) {
             <label class="choice">
-              <input type="radio" name="done-by" [checked]="doneByChoice() === member.id" (change)="doneByChoice.set(member.id)" />
+              <input
+                type="checkbox"
+                name="done-by"
+                [checked]="doneByChoice().includes(member.id)"
+                (change)="doneByChoice.set(toggled(doneByChoice(), member.id))"
+              />
               {{ member.displayName }}
             </label>
           }

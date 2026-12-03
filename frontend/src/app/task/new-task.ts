@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 
 import { errorMessage } from '../auth/error-message';
 import { BacklogService } from '../backlog/backlog.service';
+import { toggled } from '../household/household.models';
 import { HouseholdService } from '../household/household.service';
 import { dayLabel } from '../schedule/dates';
 import { focusFirstInvalid } from '../shared/focus';
@@ -77,8 +78,8 @@ export class NewTask {
     dayOfMonth: [1],
     startsOn: [this.households.today()],
     estimatedMinutes: [null as number | null, [Validators.min(1), Validators.max(1440)]],
-    // Anyone (null) or a household member (BILLIAMVT-64)
-    assigneeId: [null as number | null],
+    // Anyone (none) or household members (BILLIAMVT-64, several since BILLIAMVT-77)
+    assigneeIds: [[] as number[]],
     // Count from when it's done (BILLIAMVT-63); off: a fixed calendar
     afterDone: [false],
     // None (null) or one of the palette's colors (BILLIAMVT-65)
@@ -122,7 +123,7 @@ export class NewTask {
             dayOfMonth: task.dayOfMonth ?? 1,
             startsOn: task.startsOn,
             estimatedMinutes: task.estimatedMinutes,
-            assigneeId: task.assigneeId,
+            assigneeIds: task.assigneeIds,
             color: task.color,
             afterDone: task.afterDone,
           });
@@ -180,6 +181,17 @@ export class NewTask {
   protected toggleDay(day: DayOfWeek): void {
     const chosen = this.isChosen(day) ? this.form.controls.daysOfWeek.value!.filter((d) => d !== day) : [...this.form.controls.daysOfWeek.value!, day];
     this.form.controls.daysOfWeek.setValue(DAYS.filter((d) => chosen.includes(d)));
+  }
+
+  protected isAssigned(id: number): boolean {
+    return this.form.controls.assigneeIds.value!.includes(id);
+  }
+
+  /** Ticks or unticks a member (BILLIAMVT-77). */
+  protected toggleAssignee(id: number): void {
+    const ids = this.form.controls.assigneeIds;
+    ids.setValue(toggled(ids.value!, id));
+    ids.markAsDirty();
   }
 
   protected daysInvalid(): boolean {
@@ -296,7 +308,7 @@ export class NewTask {
         name: value.name!.trim(),
         date,
         ...(value.estimatedMinutes ? { estimatedMinutes: value.estimatedMinutes } : {}),
-        ...(value.assigneeId !== null ? { assigneeId: value.assigneeId } : {}),
+        ...(value.assigneeIds!.length > 0 ? { assigneeIds: value.assigneeIds! } : {}),
         ...(value.color !== null ? { color: value.color } : {}),
       })
       .subscribe({
@@ -327,8 +339,8 @@ export class NewTask {
     if (this.frequency() === 'MONTHLY') request.dayOfMonth = Number(value.dayOfMonth);
     if (this.needsStartDate()) request.startsOn = value.startsOn!;
     if (value.estimatedMinutes) request.estimatedMinutes = value.estimatedMinutes;
-    // Always sent on an edit, where null takes the task back to Anyone; left out for Anyone when adding
-    if (this.taskId !== null || value.assigneeId !== null) request.assigneeId = value.assigneeId;
+    // Always sent on an edit, where none takes the task back to Anyone; left out for Anyone when adding
+    if (this.taskId !== null || value.assigneeIds!.length > 0) request.assigneeIds = value.assigneeIds!;
     // The same for the color: an edit with none clears it
     if (this.taskId !== null || value.color !== null) request.color = value.color;
     return request;
