@@ -12,6 +12,7 @@ import { NewTask } from './new-task';
 import { TaskService } from './task.service';
 import { Toast } from '../shared/toast';
 import { BacklogService } from '../backlog/backlog.service';
+import { AuthService } from '../auth/auth.service';
 
 const savedTask = (request: CreateTaskRequest): Task => ({
   id: 1,
@@ -57,6 +58,7 @@ describe('NewTask', () => {
         { provide: TaskService, useValue: tasks },
         { provide: BacklogService, useValue: backlog },
         { provide: HouseholdService, useValue: households },
+        { provide: AuthService, useValue: { user: signal({ id: 1, email: 'pat@example.com', displayName: 'Pat Lee' }) } },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -111,6 +113,18 @@ describe('NewTask', () => {
       await submit();
 
       expect(tasks.create).toHaveBeenCalledWith({ name: 'Vacuum', frequency: 'DAILY', assigneeIds: [2] });
+    });
+
+    it('Assign to me ticks just me (BILLIAMVT-71)', async () => {
+      const { tasks, element, fixture, set, submit } = await render(undefined, withMembers());
+      await set('task-name', 'Vacuum');
+      await set('task-frequency', 'DAILY');
+      await pickAssignee(element, fixture, 2);
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Assign to me')!.click();
+      await fixture.whenStable();
+      await submit();
+
+      expect(tasks.create).toHaveBeenCalledWith({ name: 'Vacuum', frequency: 'DAILY', assigneeIds: [1] });
     });
 
     it('assigns a one-time task too', async () => {

@@ -80,6 +80,10 @@
   -->
   <fieldset class="assignees">
     <legend>Assigned to</legend>
+    @if (members()?.length) {
+      <!-- One tap to pick just me (BILLIAMVT-71) -->
+      <button type="button" class="assign-me" (click)="assignToMe()">Assign to me</button>
+    }
     <label class="choice">
       <input type="checkbox" [checked]="form.controls.assigneeIds.value!.length === 0" (change)="form.controls.assigneeIds.setValue([])" />
       Anyone

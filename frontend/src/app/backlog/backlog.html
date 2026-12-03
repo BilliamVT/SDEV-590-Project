@@ -143,6 +143,17 @@
                   >
                     Mark done
                   </button>
+                  @if (!onlyMine(item)) {
+                    <!-- One tap to take it (BILLIAMVT-71) -->
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Assign to me: ' + item.name"
+                      [disabled]="saving().has(item.id)"
+                      (click)="assignToMe(item)"
+                    >
+                      Assign to me
+                    </button>
+                  }
                   <button
                     type="button"
                     [attr.aria-label]="'Assign: ' + item.name"
@@ -205,12 +216,23 @@
       @if (pendingAssign()) {
         <fieldset class="assign-choices">
           <legend class="visually-hidden">Assigned to</legend>
-          <!-- One or more members (BILLIAMVT-77); none ticked is Anyone -->
+          <!-- One or more members (BILLIAMVT-77); none ticked is Anyone. Me first (BILLIAMVT-71) -->
+          @if (meMember(); as me) {
+            <label class="choice">
+              <input
+                type="checkbox"
+                name="backlog-assignee"
+                [checked]="assignChoice().includes(me.id)"
+                (change)="assignChoice.set(toggled(assignChoice(), me.id))"
+              />
+              Me ({{ me.displayName }})
+            </label>
+          }
           <label class="choice">
             <input type="checkbox" name="backlog-assignee" [checked]="assignChoice().length === 0" (change)="assignChoice.set([])" />
             Anyone
           </label>
-          @for (member of members() ?? []; track member.id) {
+          @for (member of otherMembers(); track member.id) {
             <label class="choice">
               <input
                 type="checkbox"

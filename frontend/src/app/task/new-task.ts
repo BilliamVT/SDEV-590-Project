@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
+import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { BacklogService } from '../backlog/backlog.service';
 import { toggled } from '../household/household.models';
@@ -48,6 +49,7 @@ export class NewTask {
   private readonly households = inject(HouseholdService);
   private readonly router = inject(Router);
   private readonly toast = inject(Toast);
+  private readonly auth = inject(AuthService);
   /** Set when editing an existing task. */
   protected readonly taskId = Number(inject(ActivatedRoute).snapshot.paramMap.get('id')) || null;
   /** An edited task's current start date, which may already be in the past. */
@@ -185,6 +187,16 @@ export class NewTask {
 
   protected isAssigned(id: number): boolean {
     return this.form.controls.assigneeIds.value!.includes(id);
+  }
+
+  /** Assign to me (BILLIAMVT-71): ticks just me, unticking the others. */
+  protected assignToMe(): void {
+    const me = this.auth.user()?.id;
+    if (me !== undefined) {
+      const ids = this.form.controls.assigneeIds;
+      ids.setValue([me]);
+      ids.markAsDirty();
+    }
   }
 
   /** Ticks or unticks a member (BILLIAMVT-77). */

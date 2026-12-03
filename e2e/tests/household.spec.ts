@@ -61,16 +61,17 @@ test('a task is assigned to a member, and one day to someone else', async ({ pag
   await expect(page.locator('.toast')).toContainText('Vacuum on');
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Pat');
 
-  // Undo puts the day back to following the task; then Pat takes it again
+  // Undo puts the day back to following the task; then Pat takes it again in one tap (BILLIAMVT-71)
   await page.locator('.toast').getByRole('button', { name: /^Undo: Vacuum on/ }).click();
   await expect(page.locator('.toast')).toContainText('back to Sam');
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Sam');
   await openMenu(today(page), 'Vacuum');
-  await page.getByRole('button', { name: 'Assign: Vacuum' }).click();
-  await confirmSheet(page).getByRole('checkbox', { name: 'Sam' }).uncheck();
-  await confirmSheet(page).getByRole('checkbox', { name: 'Pat' }).check();
-  await confirmSheet(page).getByRole('button', { name: 'Assign' }).click();
+  await page.getByRole('button', { name: 'Assign to me: Vacuum' }).click();
   await expect(today(page).locator('.assignee')).toHaveText('Assigned to Pat');
+  // Already only Pat's: not offered again
+  await openMenu(today(page), 'Vacuum');
+  await expect(page.getByRole('button', { name: 'Assign to me: Vacuum' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   // Sam sees it's Pat's today, and the task is still Sam's
   await sam.reload();

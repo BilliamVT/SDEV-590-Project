@@ -532,13 +532,34 @@ export class WeekView {
 
   protected confirmAssign(): void {
     const occurrence = this.pendingAssign();
-    if (!occurrence) {
-      return;
+    if (occurrence) {
+      this.sendAssign(occurrence, this.assignChoice());
     }
+  }
+
+  /**
+   * Assign to me in the ⋯ menu (BILLIAMVT-71): just me, straight away, in place of anyone else
+   * assigned. Undo puts the day back as it was.
+   */
+  protected assignToMe(occurrence: ScheduledOccurrence): void {
+    const me = this.myId();
+    this.menuOpen.set(null);
+    this.notice.set(null);
+    if (me !== null) {
+      this.sendAssign(occurrence, [me]);
+    }
+  }
+
+  /** Not offered when I'm already the only one it's assigned to. */
+  protected onlyMine(occurrence: ScheduledOccurrence): boolean {
+    return occurrence.assignees.length === 1 && occurrence.assignees[0].id === this.myId();
+  }
+
+  private sendAssign(occurrence: ScheduledOccurrence, assigneeIds: number[]): void {
     const id = occurrence.id;
     this.saving.update((ids) => new Set(ids).add(id));
     this.itemErrors.update((errors) => removeError(errors, id));
-    this.schedules.assign(id, this.assignChoice()).subscribe({
+    this.schedules.assign(id, assigneeIds).subscribe({
       next: (assigned) => {
         this.schedule.update(
           (schedule) => schedule && { ...schedule, occurrences: schedule.occurrences.map((o) => (o.id === id ? assigned : o)) },
@@ -689,6 +710,11 @@ export class WeekView {
       },
     };
   }
+
+  /** Me, listed first in the assign sheet as "Me (Pat Lee)" (BILLIAMVT-71); null while members load */
+  protected readonly meMember = computed(() => this.members()?.find((m) => m.id === this.myId()) ?? null);
+  /** Everyone else, after Anyone */
+  protected readonly otherMembers = computed(() => (this.members() ?? []).filter((m) => m.id !== this.myId()));
 
   /** The household's members with me first, for Done by (BILLIAMVT-75) */
   protected readonly membersMeFirst = computed(() => {
